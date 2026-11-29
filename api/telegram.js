@@ -67,6 +67,39 @@ async function telegram(method, payload) {
   return data.result;
 }
 
+async function broadcastPost(postText, photoFileId) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error("База пользователей не настроена");
+  let sent = 0;
+  let failed = 0;
+  let offset = 0;
+  while (true) {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=chat_id&order=telegram_user_id.asc", {
+      headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Range: offset + "-" + (offset + 499) }
+    });
+    if (!response.ok) throw new Error("Не удалось загрузить список пользователей");
+    const users = await response.json();
+    if (!Array.isArray(users) || users.length === 0) break;
+    for (const user of users) {
+      if (!user.chat_id) continue;
+      try {
+        if (photoFileId) {
+          await telegram("sendPhoto", { chat_id: user.chat_id, photo: photoFileId, ...(postText ? { caption: postText } : {}) });
+        } else {
+          await say(user.chat_id, postText);
+        }
+        sent++;
+      } catch (error) {
+        failed++;
+        console.error("RADAR post delivery failed:", error.message);
+      }
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+    offset += users.length;
+    if (users.length < 500) break;
+  }
+  return { sent, failed };
+}
+
 async function say(chatId, text, replyMarkup) {
   return telegram("sendMessage", {
     chat_id: chatId, text,
@@ -321,7 +354,29 @@ module.exports = async function handler(req, res) {
   if (!message?.chat?.id) return res.status(200).json({ ok: true });
   const chatId = message.chat.id;
   try {
-    if (message.successful_payment) {
+    if (String(message.text || "").split("@")[0] === "/admin" &&
+        String(message.from?.username || "").toLowerCase() === "verpot") {
+      await say(chatId,
+        "🛠 ПАНЕЛЬ RADAR\\n\\nЧтобы отправить пост всем пользователям:\\n\\n📝 Текст: отправь /post и после команды напиши текст поста.\\n\\n🖼 Фото + текст: отправь фотографию, а в подписи напиши /post и текст поста.\\n\\nПост получат все пользователи, которые запускали бота. Перед рассылкой проверь текст — отправка начинается сразу.",
+        { inline_keyboard: [[{ text: "📊 Статистика пользователей", callback_data: "admin_user_stats" }]] }
+      );
+    } else if (String(message.text || "").split("@")[0] === "/post" &&
+        String(message.from?.username || "").toLowerCase() === "verpot") {
+      const postText = String(message.text || "").replace(/^\\/post(?:@\\w+)?\\s*/i, "").trim();
+      if (!postText) {
+        await say(chatId, "Напиши текст после команды, например:\\n/post 🎉 Новости RADAR!");
+      } else {
+        const result = await broadcastPost(postText);
+        await say(chatId, "✅ Пост отправлен участникам RADAR.\\nДоставлено: " + result.sent + "\\nНе доставлено: " + result.failed);
+      }
+    } else if (message.photo?.length &&
+        String(message.caption || "").split("@")[0].startsWith("/post") &&
+        String(message.from?.username || "").toLowerCase() === "verpot") {
+      const caption = String(message.caption || "").replace(/^\\/post(?:@\\w+)?\\s*/i, "").trim();
+      const photo = message.photo[message.photo.length - 1].file_id;
+      const result = await broadcastPost(caption, photo);
+      await say(chatId, "✅ Пост с фотографией отправлен участникам RADAR.\\nДоставлено: " + result.sent + "\\nНе доставлено: " + result.failed);
+    } else if (message.successful_payment) {
       const payment = message.successful_payment;
       const payload = String(payment.invoice_payload || "");
       const match = payload.match(/^radar_search:(\d+):\d+$/);
