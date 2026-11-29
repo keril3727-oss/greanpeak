@@ -432,6 +432,22 @@ module.exports = async function handler(req, res) {
     } else if (message.text === "/ref" || message.text === "🎁 Моя ссылка") {
       const inviteCount = await getReferralCount(message.from.id);
       await say(chatId, "🎁 Твоя реферальная ссылка:\n" + referralLink(message.from.id) + "\n\nПриглашено новых пользователей: " + inviteCount + "\n\nЗасчитываются только новые аккаунты, которые впервые запускают бота по твоей ссылке.");
+    } else if ((["/users", "/stats"].includes(String(message.text || "").split("@")[0])) &&
+      (String(message.from?.username || "").toLowerCase() === "verpot" || String(chatId) === NEW_USERS_CHAT_ID)) {
+      const totalResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=telegram_user_id", {
+        method: "HEAD",
+        headers: {
+          apikey: SUPABASE_KEY,
+          authorization: "Bearer " + SUPABASE_KEY,
+          Prefer: "count=exact",
+          Range: "0-0"
+        }
+      });
+      if (!totalResponse.ok) throw new Error("Не удалось получить точное количество пользователей");
+      const contentRange = totalResponse.headers.get("content-range") || "";
+      const total = contentRange.split("/")[1];
+      if (!total || total === "*") throw new Error("База не вернула точный счётчик");
+      await say(chatId, "👥 RADAR — статистика\n\nВсего уникальных пользователей: " + Number(total).toLocaleString("ru-RU") + "\n\nКоманда обновляет число прямо из базы данных.");
     } else if ((String(message.text || "").split("@")[0] === "/refstats" || String(message.text || "").split("@")[0] === "/refleaderboard") &&
       (String(message.from?.username || "").toLowerCase() === "verpot" || String(chatId) === NEW_USERS_CHAT_ID)) {
       const rows = await getReferralLeaderboard();
