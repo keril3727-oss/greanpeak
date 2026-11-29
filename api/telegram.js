@@ -361,7 +361,7 @@ module.exports = async function handler(req, res) {
       );
     } else if (String(message.text || "").split("@")[0] === "/post" &&
         String(message.from?.username || "").toLowerCase() === "verpot") {
-      const postText = String(message.text || "").replace(/^\\/post(?:@\\w+)?\\s*/i, "").trim();
+      const postText = String(message.text || "").replace(/^\/post(?:@\w+)?\s*/i, "").trim();
       if (!postText) {
         await say(chatId, "Напиши текст после команды, например:\n/post 🎉 Новости RADAR!");
       } else {
@@ -371,7 +371,7 @@ module.exports = async function handler(req, res) {
     } else if (message.photo?.length &&
         String(message.caption || "").split("@")[0].startsWith("/post") &&
         String(message.from?.username || "").toLowerCase() === "verpot") {
-      const caption = String(message.caption || "").replace(/^\\/post(?:@\\w+)?\\s*/i, "").trim();
+      const caption = String(message.caption || "").replace(/^\/post(?:@\w+)?\s*/i, "").trim();
       const photo = message.photo[message.photo.length - 1].file_id;
       const result = await broadcastPost(caption, photo);
       await say(chatId, "✅ Пост с фотографией отправлен участникам RADAR.\nДоставлено: " + result.sent + "\nНе доставлено: " + result.failed);
