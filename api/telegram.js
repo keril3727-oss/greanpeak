@@ -359,7 +359,6 @@ module.exports = async function handler(req, res) {
       await say(chatId,
         "🛠 ПАНЕЛЬ RADAR\n\nЧтобы отправить пост всем пользователям:\n\n📝 Текст: отправь /post и после команды напиши текст поста.\n\n🖼 Фото + текст: отправь фотографию, а в подписи напиши /post и текст поста.\n\nПост получат все пользователи, которые запускали бота. Перед рассылкой проверь текст — отправка начинается сразу."
       );
-      );
     } else if (String(message.text || "").split("@")[0] === "/post" &&
         String(message.from?.username || "").toLowerCase() === "verpot") {
       const postText = String(message.text || "").replace(/^\\/post(?:@\\w+)?\\s*/i, "").trim();
