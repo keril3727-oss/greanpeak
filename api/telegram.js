@@ -270,7 +270,7 @@ async function consumeRadarSearch(chatId, user) {
   }
   const quota = await supabaseRpc("radar_consume_search", { p_telegram_user_id: userId });
   if (!quota?.allowed) {
-    await say(chatId, "🎟 Твои 3 бесплатных поиска на эту неделю закончились. Следующий поиск стоит 5 Telegram Stars.");
+    await say(chatId, "🎟 Твои 3 бесплатных поиска навсегда закончились. Следующий поиск стоит 5 Telegram Stars.");
     await sendStarsInvoice(chatId, userId);
     return null;
   }
