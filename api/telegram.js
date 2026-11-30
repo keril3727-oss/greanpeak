@@ -277,7 +277,7 @@ function makeUsernameCandidates(length, withDigits) {
   const pick = chars => chars[Math.floor(Math.random() * chars.length)];
   const results = new Set();
   let attempts = 0;
-  while (results.size < 10 && attempts++ < 300) {
+  while (results.size < 1 && attempts++ < 300) {
     let name = "";
     while (name.length < length) name += name.length % 2 === 0 ? pick(consonants) : pick(vowels);
     if (withDigits) name = name.slice(0, length - 2) + String(Math.floor(Math.random() * 100)).padStart(2, "0");
@@ -290,7 +290,7 @@ async function sendUsernameCandidates(chatId, length, withDigits) {
   const rows = names.map(name => [{ text: "@" + name, url: "https://t.me/" + name }]);
   rows.push([{ text: "🔄 Ещё варианты", callback_data: "uname_more:" + length + ":" + (withDigits ? 1 : 0) }]);
   rows.push([{ text: "↩️ Выбрать длину", callback_data: "uname_back" }]);
-  await say(chatId, "🔎 Варианты юзернеймов длиной " + length + " символов " + (withDigits ? "с цифрами" : "без цифр") +
+  await say(chatId, "🔎 Один вариант юзернейма длиной " + length + " символов " + (withDigits ? "с цифрами" : "без цифр") +
     ":\n\n" + names.map((name, i) => (i + 1) + ". @" + name).join("\n") +
     "\n\nНажми на вариант, чтобы открыть его в Telegram. Это подбор вариантов, а не подтверждение свободного статуса — проверь возможность занять ник в настройках Telegram.",
     { inline_keyboard: rows });
