@@ -279,7 +279,7 @@ async function sendPremiumMenu(chatId, userId, notice = "") {
   const text = (status?.active
     ? "💎 RADAR PREMIUM АКТИВЕН\nДействует до: " + expiry + "\n\nПродлить подписку можно ниже."
     : "💎 RADAR PREMIUM\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nВыбери срок подписки:");
-  await say(chatId, (notice ? notice + "\\n\\n" : "") + text, { inline_keyboard: [
+  await say(chatId, (notice ? notice + "\n\n" : "") + text, { inline_keyboard: [
     [{ text: "1 день — 35 ⭐", callback_data: "premium_buy:1" }],
     [{ text: "7 дней — 150 ⭐", callback_data: "premium_buy:7" }],
     [{ text: "14 дней — 270 ⭐", callback_data: "premium_buy:14" }],
