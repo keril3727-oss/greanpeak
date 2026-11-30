@@ -125,6 +125,10 @@ function keyboard() {
   return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "⭐ Оценить ник" }], [{ text: "💎 RADAR Premium" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
 }
 
+function startKeyboard() {
+  return { keyboard: [[{ text: "☰ Меню" }]], resize_keyboard: true, is_persistent: true };
+}
+
 async function identifyImage(bytes, mimeType) {
   if (!GEMINI_KEY) throw new Error("GEMINI_KEY_MISSING");
   const base64 = Buffer.from(bytes).toString("base64");
@@ -736,13 +740,9 @@ module.exports = async function handler(req, res) {
       const firstName = String(message.from?.first_name || "").trim();
       const welcomeText =
         "Привет" + (firstName ? ", " + firstName : "") + "! 👋\n\n" +
-        "Добро пожаловать в RADAR — твой помощник для поиска и оценки в Telegram.\n\n" +
-        "🔎 ЧТО УМЕЕТ RADAR\n" +
-        "👕 Поиск одежды по фото — попробуем определить бренд и модель, подберём ссылки на магазины.\n" +
-        "🔤 Поиск юзернеймов — подбор коротких Telegram-имён по длине.\n" +
-        "⭐ Оценка ников — читаемость, компактность и стиль.\n\n" +
-        "💎 RADAR PREMIUM — безлимитный доступ ко всем поискам. Нажми кнопку Premium в меню, чтобы посмотреть тарифы.";
-      await say(chatId, welcomeText, keyboard());
+        "Это RADAR — бот для поиска и оценки.\n\n" +
+        "Нажми «☰ Меню» внизу, чтобы открыть все возможности.";
+      await say(chatId, welcomeText, startKeyboard());
     } else if (String(message.text || "").split("@")[0] === "/giveaway" &&
       String(message.from?.username || "").toLowerCase() === "verpot") {
       const giveawayText = "🎁 РОЗЫГРЫШ RADAR!\n\nПобедит тот, кто пригласит больше всего новых пользователей в бота.\n\n🏆 Чем больше друзей пригласишь — тем выше твои шансы на победу!\n\nНажми кнопку ниже, чтобы получить личную ссылку для приглашений.";
@@ -799,6 +799,17 @@ module.exports = async function handler(req, res) {
       await say(chatId, "🔎 Поиск коротких Telegram-юзернеймов\n\nВыбери длину:", usernameLengthKeyboard());
     } else if (message.text === "/help" || message.text === "ℹ️ Помощь") {
       await say(chatId, "Отправь фото одной вещи при хорошем освещении. Лучше, если видны логотип, бирка и детали. Поиск открывается ссылками; цены и наличие нужно проверить в магазине.", keyboard());
+    } else if (message.text === "☰ Меню" || message.text === "Меню") {
+      await say(chatId,
+        "☰ МЕНЮ RADAR\n\n" +
+        "Выбери, что хочешь сделать:\n\n" +
+        "👕 Найти одежду по фотографии.\n" +
+        "🔤 Подобрать свободный Telegram-юзернейм.\n" +
+        "⭐ Оценить ник.\n" +
+        "💎 Открыть RADAR Premium.\n\n" +
+        "Нажми нужную кнопку ниже.",
+        keyboard()
+      );
     } else if (message.text === "🔎 Найти по фото") {
       await say(chatId, "Пришли фотографию вещи одним сообщением.");
     } else {
