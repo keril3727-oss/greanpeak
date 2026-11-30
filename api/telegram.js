@@ -259,6 +259,24 @@ async function sendStarsInvoice(chatId, userId) {
   });
 }
 
+async function consumeRadarSearch(chatId, user) {
+  const userId = user?.id;
+  if (!userId) {
+    await say(chatId, "Не удалось определить пользователя. Нажми /start и попробуй снова.");
+    return null;
+  }
+  if (String(user.username || "").toLowerCase() === "verpot") {
+    return { allowed: true, kind: "admin", free_remaining: "∞" };
+  }
+  const quota = await supabaseRpc("radar_consume_search", { p_telegram_user_id: userId });
+  if (!quota?.allowed) {
+    await say(chatId, "🎟 Твои 3 бесплатных поиска на эту неделю закончились. Следующий поиск стоит 5 Telegram Stars.");
+    await sendStarsInvoice(chatId, userId);
+    return null;
+  }
+  return quota;
+}
+
 function usernameLengthKeyboard() {
   return { inline_keyboard: [
     [{ text: "5 букв", callback_data: "uname_len:5" }, { text: "6 букв", callback_data: "uname_len:6" }],
@@ -285,7 +303,9 @@ function makeUsernameCandidates(length, withDigits) {
   }
   return Array.from(results);
 }
-async function sendUsernameCandidates(chatId, length, withDigits) {
+async function sendUsernameCandidates(chatId, length, withDigits, user) {
+  const quota = await consumeRadarSearch(chatId, user);
+  if (!quota) return;
   const names = makeUsernameCandidates(length, withDigits);
   const rows = names.map(name => [{ text: "@" + name, url: "https://t.me/" + name }]);
   rows.push([{ text: "🔄 Ещё варианты", callback_data: "uname_more:" + length + ":" + (withDigits ? 1 : 0) }]);
@@ -314,9 +334,11 @@ function rateUsername(raw) {
   return { username, score, pronounceability, compactness, cleanliness, rarity, hasDigits, hasUnderscore };
 }
 
-async function sendUsernameRating(chatId, raw) {
+async function sendUsernameRating(chatId, raw, user) {
   const rating = rateUsername(raw);
   if (!rating) return say(chatId, "Не получилось распознать ник. Отправь в формате @username (5–32 символа, латинские буквы, цифры или подчёркивание).");
+  const quota = await consumeRadarSearch(chatId, user);
+  if (!quota) return;
   const link = "https://t.me/" + rating.username;
   await say(chatId,
     "⭐ ОЦЕНКА НИКА @" + rating.username + "\n\n" +
@@ -335,12 +357,8 @@ async function handlePhoto(message) {
   const userId = message.from?.id;
   if (!userId) return say(chatId, "Не удалось определить пользователя. Нажми /start и попробуй снова.");
   if (!GEMINI_KEY) return say(chatId, "Распознавание пока не настроено. Попробуй позже.");
-  const quota = await supabaseRpc("radar_consume_search", { p_telegram_user_id: userId });
-  if (!quota?.allowed) {
-    await say(chatId, "🎟 Бесплатные поиски на эту неделю закончились. Следующий поиск стоит 5 Telegram Stars.");
-    await sendStarsInvoice(chatId, userId);
-    return;
-  }
+  const quota = await consumeRadarSearch(chatId, message.from);
+  if (!quota) return;
   await say(chatId, "📸 Фото получил. Пытаюсь определить бренд и модель…");
   let file;
   let item;
@@ -350,7 +368,7 @@ async function handlePhoto(message) {
     item = await identifyImage(file.bytes, file.mimeType);
   } catch (error) {
     try {
-      await supabaseRpc("radar_refund_search", {
+      if (quota.kind !== "admin") await supabaseRpc("radar_refund_search", {
         p_telegram_user_id: userId,
         p_kind: quota.kind,
         p_week_start: quota.week_start
@@ -541,7 +559,7 @@ module.exports = async function handler(req, res) {
     const parts = callback.data.split(":");
     const length = Number(parts[1]), withDigits = parts[2] === "1";
     await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Подбираю варианты…" });
-    if (length >= 5 && length <= 10) await sendUsernameCandidates(callback.message.chat.id, length, withDigits);
+    if (length >= 5 && length <= 10) await sendUsernameCandidates(callback.message.chat.id, length, withDigits, callback.from);
     return res.status(200).json({ ok: true });
   }
   if (callback?.data === "uname_rate_other") {
@@ -693,10 +711,10 @@ module.exports = async function handler(req, res) {
       await say(chatId, "📊 Статистика розыгрыша RADAR\nВсего пользователей: " + totalUsers + "\nПришли по реферальным ссылкам: " + totalInvited + "\n\n🏆 Таблица лидеров:\n" + (top.join("\n") || "Пока приглашений нет."));
     } else if (message.text === "⭐ Оценить ник" || message.text === "/rate") {
       const own = message.from?.username;
-      if (String(message.text || "").trim() === "/rate" && own) await sendUsernameRating(chatId, "@" + own);
+      if (String(message.text || "").trim() === "/rate" && own) await sendUsernameRating(chatId, "@" + own, message.from);
       else await say(chatId, "⭐ Оценка ника RADAR\n\nОтправь ник для оценки в формате @username. Можно оценить и свой, и чужой ник.");
     } else if (/^@?[A-Za-z][A-Za-z0-9_]{4,31}$/.test(String(message.text || "").trim())) {
-      await sendUsernameRating(chatId, message.text);
+      await sendUsernameRating(chatId, message.text, message.from);
     } else if (message.text === "🔤 Поиск юзернеймов" || message.text === "/nick" || message.text === "/usernames") {
       await say(chatId, "🔎 Поиск коротких Telegram-юзернеймов\n\nВыбери длину:", usernameLengthKeyboard());
     } else if (message.text === "/help" || message.text === "ℹ️ Помощь") {
