@@ -58,7 +58,7 @@ const tg = (method) => "https://api.telegram.org/bot" + BOT_TOKEN + "/" + method
 
 async function fetchWithDiagnostics(url, options = {}) {
   try {
-    return await fetchWithDiagnostics(url, options);
+    return await globalThis.fetch(url, options);
   } catch (error) {
     let host = "unknown-host";
     try { host = new URL(url).hostname; } catch (_) {}
