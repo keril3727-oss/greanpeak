@@ -259,6 +259,45 @@ async function sendStarsInvoice(chatId, userId) {
   });
 }
 
+const RADAR_PREMIUM_PLANS = {
+  "1": { days: 1, stars: 35, title: "RADAR Premium — 1 день" },
+  "7": { days: 7, stars: 150, title: "RADAR Premium — 7 дней" },
+  "14": { days: 14, stars: 270, title: "RADAR Premium — 14 дней" },
+  "30": { days: 30, stars: 750, title: "RADAR Premium — 30 дней" }
+};
+
+async function sendPremiumMenu(chatId, userId) {
+  let status = { active: false };
+  try { status = await supabaseRpc("radar_is_premium", { p_telegram_user_id: userId }); } catch (e) {
+    console.error("RADAR premium status error:", e.message);
+  }
+  const expiry = status?.expires_at ? new Date(status.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "";
+  const text = (status?.active
+    ? "💎 RADAR PREMIUM АКТИВЕН\\nДействует до: " + expiry + "\\n\\nПродлить подписку можно ниже."
+    : "💎 RADAR PREMIUM\\n\\nБезлимитный доступ ко всем поискам RADAR: одежда по фото, поиск юзернеймов и оценка ников.\\n\\nВыбери срок подписки:");
+  await say(chatId, text, { inline_keyboard: [
+    [{ text: "1 день — 35 ⭐", callback_data: "premium_buy:1" }],
+    [{ text: "7 дней — 150 ⭐", callback_data: "premium_buy:7" }],
+    [{ text: "14 дней — 270 ⭐", callback_data: "premium_buy:14" }],
+    [{ text: "30 дней — 750 ⭐", callback_data: "premium_buy:30" }]
+  ] });
+}
+
+async function sendPremiumInvoice(chatId, userId, planKey) {
+  const plan = RADAR_PREMIUM_PLANS[planKey];
+  if (!plan) throw new Error("Неизвестный тариф Premium.");
+  const payload = "radar_premium:" + userId + ":" + plan.days + ":" + Date.now();
+  return telegram("sendInvoice", {
+    chat_id: chatId,
+    title: plan.title,
+    description: "Безлимитный доступ ко всем функциям RADAR на " + plan.days + " дн.",
+    payload,
+    provider_token: "",
+    currency: "XTR",
+    prices: [{ label: plan.title, amount: plan.stars }]
+  });
+}
+
 async function consumeRadarSearch(chatId, user) {
   const userId = user?.id;
   if (!userId) {
@@ -268,6 +307,8 @@ async function consumeRadarSearch(chatId, user) {
   if (String(user.username || "").toLowerCase() === "verpot") {
     return { allowed: true, kind: "admin", free_remaining: "∞" };
   }
+  const premiumStatus = await supabaseRpc("radar_is_premium", { p_telegram_user_id: userId });
+  if (premiumStatus?.active) return { allowed: true, kind: "premium", free_remaining: "∞" };
   const quota = await supabaseRpc("radar_consume_search", { p_telegram_user_id: userId });
   if (!quota?.allowed) {
     await say(chatId, "🎟 Твои 3 бесплатных поиска навсегда закончились. Следующий поиск стоит 5 Telegram Stars.");
@@ -549,6 +590,12 @@ module.exports = async function handler(req, res) {
   if (!BOT_TOKEN) return res.status(503).json({ ok: false, error: "Bot is not configured" });
   const update = req.body || {};
   const callback = update.callback_query;
+  if (callback?.data?.startsWith("premium_buy:")) {
+    const planKey = callback.data.split(":")[1];
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+    await sendPremiumInvoice(callback.message.chat.id, callback.from.id, planKey);
+    return res.status(200).json({ ok: true });
+  }
   if (callback?.data?.startsWith("uname_len:")) {
     const length = Number(callback.data.split(":")[1]);
     await telegram("answerCallbackQuery", { callback_query_id: callback.id });
@@ -602,9 +649,13 @@ module.exports = async function handler(req, res) {
   if (update.pre_checkout_query) {
     try {
       const query = update.pre_checkout_query;
-      const validPayload = /^radar_search:(\d+):\d+$/.test(query.invoice_payload || "") &&
-        Number((query.invoice_payload || "").split(":")[1]) === Number(query.from?.id) &&
-        query.currency === "XTR" && query.total_amount === 5;
+      const searchMatch = String(query.invoice_payload || "").match(/^radar_search:(\d+):\d+$/);
+      const premiumMatch = String(query.invoice_payload || "").match(/^radar_premium:(\d+):(1|7|14|30):\d+$/);
+      const premiumPlan = premiumMatch ? RADAR_PREMIUM_PLANS[premiumMatch[2]] : null;
+      const validPayload = (
+        (searchMatch && Number(searchMatch[1]) === Number(query.from?.id) && query.currency === "XTR" && query.total_amount === 5) ||
+        (premiumMatch && Number(premiumMatch[1]) === Number(query.from?.id) && premiumPlan && query.currency === "XTR" && query.total_amount === premiumPlan.stars)
+      );
       await telegram("answerPreCheckoutQuery", {
         pre_checkout_query_id: query.id,
         ok: validPayload,
@@ -643,20 +694,37 @@ module.exports = async function handler(req, res) {
     } else if (message.successful_payment) {
       const payment = message.successful_payment;
       const payload = String(payment.invoice_payload || "");
-      const match = payload.match(/^radar_search:(\d+):\d+$/);
-      if (!match || Number(match[1]) !== Number(message.from?.id) ||
-          payment.currency !== "XTR" || payment.total_amount !== 5) {
-        throw new Error("Invalid RADAR Stars payment payload");
+      const premiumMatch = payload.match(/^radar_premium:(\d+):(1|7|14|30):\d+$/);
+      if (premiumMatch) {
+        const plan = RADAR_PREMIUM_PLANS[premiumMatch[2]];
+        if (Number(premiumMatch[1]) !== Number(message.from?.id) || payment.currency !== "XTR" || !plan || payment.total_amount !== plan.stars) {
+          throw new Error("Invalid RADAR Premium payment payload");
+        }
+        const result = await supabaseRpc("radar_activate_premium", {
+          p_telegram_user_id: Number(premiumMatch[1]),
+          p_charge_id: payment.telegram_payment_charge_id,
+          p_amount: payment.total_amount,
+          p_duration_days: plan.days
+        });
+        const expiry = result?.expires_at ? new Date(result.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "";
+        await say(chatId, result?.activated
+          ? "💎 RADAR Premium активирован!\\nБезлимитный доступ включён до " + expiry + "."
+          : "Этот платёж уже был учтён. Проверь статус командой /premium.");
+      } else {
+        const match = payload.match(/^radar_search:(\d+):\d+$/);
+        if (!match || Number(match[1]) !== Number(message.from?.id) || payment.currency !== "XTR" || payment.total_amount !== 5) {
+          throw new Error("Invalid RADAR Stars payment payload");
+        }
+        const result = await supabaseRpc("radar_add_paid_search", {
+          p_telegram_user_id: Number(match[1]),
+          p_charge_id: payment.telegram_payment_charge_id,
+          p_amount: payment.total_amount,
+          p_currency: payment.currency
+        });
+        await say(chatId, result?.credited
+          ? "⭐ Оплата получена! Добавлен 1 поиск. Теперь отправь фото вещи ещё раз."
+          : "Этот платёж уже был учтён. Отправь фото вещи, чтобы продолжить.");
       }
-      const result = await supabaseRpc("radar_add_paid_search", {
-        p_telegram_user_id: Number(match[1]),
-        p_charge_id: payment.telegram_payment_charge_id,
-        p_amount: payment.total_amount,
-        p_currency: payment.currency
-      });
-      await say(chatId, result?.credited
-        ? "⭐ Оплата получена! Добавлен 1 поиск. Теперь отправь фото вещи ещё раз."
-        : "Этот платёж уже был учтён. Отправь фото вещи, чтобы продолжить.");
     } else if (message.photo?.length) {
       await handlePhoto(message);
     } else if (message.text === "/start" || String(message.text || "").startsWith("/start ")) {
@@ -709,6 +777,8 @@ module.exports = async function handler(req, res) {
       const totalUsers = (totalResponse.headers.get("content-range") || "").split("/")[1] || "—";
       const top = list.slice(0, 30).map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0) + " приглаш.");
       await say(chatId, "📊 Статистика розыгрыша RADAR\nВсего пользователей: " + totalUsers + "\nПришли по реферальным ссылкам: " + totalInvited + "\n\n🏆 Таблица лидеров:\n" + (top.join("\n") || "Пока приглашений нет."));
+    } else if (message.text === "💎 Premium" || String(message.text || "").split("@")[0] === "/premium") {
+      await sendPremiumMenu(chatId, message.from.id);
     } else if (message.text === "⭐ Оценить ник" || message.text === "/rate") {
       const own = message.from?.username;
       if (String(message.text || "").trim() === "/rate" && own) await sendUsernameRating(chatId, "@" + own, message.from);
