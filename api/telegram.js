@@ -270,7 +270,7 @@ const RADAR_PREMIUM_PLANS = {
   "30": { days: 30, stars: 750, title: "RADAR Premium — 30 дней" }
 };
 
-async function sendPremiumMenu(chatId, userId) {
+async function sendPremiumMenu(chatId, userId, notice = "") {
   let status = { active: false };
   try { status = await supabaseRpc("radar_is_premium", { p_telegram_user_id: userId }); } catch (e) {
     console.error("RADAR premium status error:", e.message);
@@ -279,7 +279,7 @@ async function sendPremiumMenu(chatId, userId) {
   const text = (status?.active
     ? "💎 RADAR PREMIUM АКТИВЕН\nДействует до: " + expiry + "\n\nПродлить подписку можно ниже."
     : "💎 RADAR PREMIUM\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nВыбери срок подписки:");
-  await say(chatId, text, { inline_keyboard: [
+  await say(chatId, (notice ? notice + "\\n\\n" : "") + text, { inline_keyboard: [
     [{ text: "1 день — 35 ⭐", callback_data: "premium_buy:1" }],
     [{ text: "7 дней — 150 ⭐", callback_data: "premium_buy:7" }],
     [{ text: "14 дней — 270 ⭐", callback_data: "premium_buy:14" }],
@@ -315,8 +315,7 @@ async function consumeRadarSearch(chatId, user) {
   if (premiumStatus?.active) return { allowed: true, kind: "premium", free_remaining: "∞" };
   const quota = await supabaseRpc("radar_consume_search", { p_telegram_user_id: userId });
   if (!quota?.allowed) {
-    await say(chatId, "🎟 Твои 3 бесплатных поиска навсегда закончились. Следующий поиск стоит 5 Telegram Stars.");
-    await sendStarsInvoice(chatId, userId);
+    await sendPremiumMenu(chatId, userId, "🎟 Бесплатные поиски закончились. Чтобы продолжить пользоваться RADAR без ограничений, выбери Premium:");
     return null;
   }
   return quota;
