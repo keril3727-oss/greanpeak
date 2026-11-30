@@ -273,8 +273,8 @@ async function sendPremiumMenu(chatId, userId) {
   }
   const expiry = status?.expires_at ? new Date(status.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "";
   const text = (status?.active
-    ? "💎 RADAR PREMIUM АКТИВЕН\\nДействует до: " + expiry + "\\n\\nПродлить подписку можно ниже."
-    : "💎 RADAR PREMIUM\\n\\nБезлимитный доступ ко всем поискам RADAR: одежда по фото, поиск юзернеймов и оценка ников.\\n\\nВыбери срок подписки:");
+    ? "💎 RADAR PREMIUM АКТИВЕН\nДействует до: " + expiry + "\n\nПродлить подписку можно ниже."
+    : "💎 RADAR PREMIUM\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nВыбери срок подписки:");
   await say(chatId, text, { inline_keyboard: [
     [{ text: "1 день — 35 ⭐", callback_data: "premium_buy:1" }],
     [{ text: "7 дней — 150 ⭐", callback_data: "premium_buy:7" }],
@@ -729,10 +729,16 @@ module.exports = async function handler(req, res) {
       await handlePhoto(message);
     } else if (message.text === "/start" || String(message.text || "").startsWith("/start ")) {
       await trackNewUser(message);
-      await say(chatId,
-        "Привет! Я RADAR 🔎\nОтправь фото одежды, обуви, сумки или аксессуара. Я попробую определить модель и дам ссылки на поиск в магазинах России и Беларуси.",
-        keyboard()
-      );
+      const firstName = String(message.from?.first_name || "").trim();
+      const welcomeText =
+        "Привет" + (firstName ? ", " + firstName : "") + "! 👋\\n\\n" +
+        "Добро пожаловать в RADAR — твой помощник для поиска и оценки в Telegram.\\n\\n" +
+        "🔎 ЧТО УМЕЕТ RADAR\\n" +
+        "👕 Поиск одежды по фото — попробуем определить бренд и модель, подберём ссылки на магазины.\\n" +
+        "🔤 Поиск юзернеймов — подбор коротких Telegram-имён по длине.\\n" +
+        "⭐ Оценка ников — читаемость, компактность и стиль.\\n\\n" +
+        "💎 RADAR PREMIUM — безлимитный доступ ко всем поискам. Нажми кнопку Premium в меню, чтобы посмотреть тарифы.";
+      await say(chatId, welcomeText, keyboard());
     } else if (String(message.text || "").split("@")[0] === "/giveaway" &&
       String(message.from?.username || "").toLowerCase() === "verpot") {
       const giveawayText = "🎁 РОЗЫГРЫШ RADAR!\n\nПобедит тот, кто пригласит больше всего новых пользователей в бота.\n\n🏆 Чем больше друзей пригласишь — тем выше твои шансы на победу!\n\nНажми кнопку ниже, чтобы получить личную ссылку для приглашений.";
