@@ -122,7 +122,7 @@ async function say(chatId, text, replyMarkup) {
 }
 
 function keyboard() {
-  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "⭐ Оценить ник" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
+  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "⭐ Оценить ник" }], [{ text: "💎 RADAR Premium" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
 }
 
 async function identifyImage(bytes, mimeType) {
@@ -777,7 +777,7 @@ module.exports = async function handler(req, res) {
       const totalUsers = (totalResponse.headers.get("content-range") || "").split("/")[1] || "—";
       const top = list.slice(0, 30).map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0) + " приглаш.");
       await say(chatId, "📊 Статистика розыгрыша RADAR\nВсего пользователей: " + totalUsers + "\nПришли по реферальным ссылкам: " + totalInvited + "\n\n🏆 Таблица лидеров:\n" + (top.join("\n") || "Пока приглашений нет."));
-    } else if (message.text === "💎 Premium" || String(message.text || "").split("@")[0] === "/premium") {
+    } else if (message.text === "💎 Premium" || message.text === "💎 RADAR Premium" || String(message.text || "").split("@")[0] === "/premium") {
       await sendPremiumMenu(chatId, message.from.id);
     } else if (message.text === "⭐ Оценить ник" || message.text === "/rate") {
       const own = message.from?.username;
