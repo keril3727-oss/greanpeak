@@ -729,7 +729,7 @@ module.exports = async function handler(req, res) {
       await handlePhoto(message);
     } else if (message.text === "/start" || String(message.text || "").startsWith("/start ")) {
       await trackNewUser(message);
-      await Promise.all([
+      await Promise.allSettled([
         telegram("setMyDescription", { description: "RADAR — поиск одежды по фото, поиск Telegram-юзернеймов и оценка ников. Используй кнопки меню, чтобы начать." }),
         telegram("setMyShortDescription", { short_description: "Поиск одежды, Telegram-юзернеймов и оценка ников. RADAR Premium — безлимит." })
       ]);
