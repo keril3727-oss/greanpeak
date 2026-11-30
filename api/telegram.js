@@ -108,7 +108,7 @@ async function say(chatId, text, replyMarkup) {
 }
 
 function keyboard() {
-  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
+  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Генератор ников" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
 }
 
 async function identifyImage(bytes, mimeType) {
@@ -243,6 +243,49 @@ async function sendStarsInvoice(chatId, userId) {
     currency: "XTR",
     prices: [{ label: "1 поиск", amount: 5 }]
   });
+}
+
+function nicknameStylesKeyboard() {
+  return { inline_keyboard: [
+    [{ text: "🎮 Игровые", callback_data: "nickgen:gaming" }, { text: "✨ Эстетичные", callback_data: "nickgen:aesthetic" }],
+    [{ text: "⚡ Короткие", callback_data: "nickgen:short" }, { text: "🖤 Дерзкие", callback_data: "nickgen:bold" }],
+    [{ text: "😂 Смешные", callback_data: "nickgen:funny" }, { text: "🇷🇺 На русском", callback_data: "nickgen:russian" }]
+  ] };
+}
+
+async function generateNicknames(style) {
+  if (!GEMINI_KEY) throw new Error("Генератор сейчас не настроен.");
+  const styles = {
+    gaming: "игровые, звучные, подходят для игр и Discord",
+    aesthetic: "эстетичные, стильные, минималистичные",
+    short: "очень короткие, 3–8 символов, легко запоминаются",
+    bold: "дерзкие, уверенные, с сильным звучанием, без оскорблений",
+    funny: "смешные, необычные, но не унизительные",
+    russian: "оригинальные на русском языке"
+  };
+  if (!styles[style]) throw new Error("Неизвестный стиль ника.");
+  const prompt = "Придумай ровно 12 оригинальных никнеймов: " + styles[style] + ". Не используй реальные имена знаменитостей, оскорбления, мат, случайные наборы символов и очевидные шаблоны с цифрами. Каждый ник должен быть уникальным. Верни только JSON-массив строк без пояснений.";
+  for (const model of ["gemini-3.8-flash", "gemini-3.1-flash-lite"]) {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(GEMINI_KEY);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(url, { method: "POST", signal: controller.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.9, responseMimeType: "application/json" } }) });
+      const data = await response.json();
+      if (response.ok) {
+        const raw = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+        const names = JSON.parse(raw.trim());
+        if (!Array.isArray(names) || names.length < 6) throw new Error("Некорректный ответ генератора");
+        return names.slice(0, 12).map((name, i) => (i + 1) + ". " + String(name).replace(/[\r\n]/g, "").slice(0, 32)).join("\n");
+      }
+      console.error("RADAR nickname provider:", data.error?.message || response.status);
+    } catch (error) {
+      console.error("RADAR nickname generation attempt:", error.message);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  throw new Error("Не удалось создать ники. Попробуй ещё раз.");
 }
 
 async function handlePhoto(message) {
@@ -446,6 +489,22 @@ module.exports = async function handler(req, res) {
   if (!BOT_TOKEN) return res.status(503).json({ ok: false, error: "Bot is not configured" });
   const update = req.body || {};
   const callback = update.callback_query;
+  if (callback?.data?.startsWith("nickgen:")) {
+    try {
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Подбираю никнеймы…" });
+      const names = await generateNicknames(callback.data.split(":")[1]);
+      await say(callback.message.chat.id, "🔤 ТВОИ НИКНЕЙМЫ\n\n" + names, { inline_keyboard: [[{ text: "🔄 Ещё варианты", callback_data: callback.data }], [{ text: "🎨 Другой стиль", callback_data: "nickgen_menu" }]] });
+    } catch (error) {
+      console.error("RADAR nickname generator error:", error.message);
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Не получилось создать ники." });
+    }
+    return res.status(200).json({ ok: true });
+  }
+  if (callback?.data === "nickgen_menu") {
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+    await say(callback.message.chat.id, "Выбери стиль никнейма:", nicknameStylesKeyboard());
+    return res.status(200).json({ ok: true });
+  }
   if (callback?.data === "get_ref_link") {
     try {
       const userId = callback.from?.id;
@@ -583,6 +642,8 @@ module.exports = async function handler(req, res) {
       const totalUsers = (totalResponse.headers.get("content-range") || "").split("/")[1] || "—";
       const top = list.slice(0, 30).map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0) + " приглаш.");
       await say(chatId, "📊 Статистика розыгрыша RADAR\nВсего пользователей: " + totalUsers + "\nПришли по реферальным ссылкам: " + totalInvited + "\n\n🏆 Таблица лидеров:\n" + (top.join("\n") || "Пока приглашений нет."));
+    } else if (message.text === "🔤 Генератор ников" || message.text === "/nick") {
+      await say(chatId, "🔤 Генератор никнеймов RADAR\n\nВыбери стиль — я создам 12 вариантов:", nicknameStylesKeyboard());
     } else if (message.text === "/help" || message.text === "ℹ️ Помощь") {
       await say(chatId, "Отправь фото одной вещи при хорошем освещении. Лучше, если видны логотип, бирка и детали. Поиск открывается ссылками; цены и наличие нужно проверить в магазине.", keyboard());
     } else if (message.text === "🔎 Найти по фото") {
@@ -592,7 +653,7 @@ module.exports = async function handler(req, res) {
     }
   } catch (error) {
     console.error("RADAR bot error:", error.message);
-    await say(chatId, error.message.includes("Поиск не выполнен") ? error.message : "Не удалось обработать фото. Попробуй ещё раз чуть позже.");
+    await say(chatId, error.message.includes("Поиск не выполнен") ? error.message : (error.message || "Не удалось обработать запрос. Попробуй ещё раз чуть позже."));
   }
   return res.status(200).json({ ok: true });
 };
