@@ -250,8 +250,8 @@ async function sendStarsInvoice(chatId, userId) {
   const payload = "radar_search:" + userId + ":" + Date.now();
   return telegram("sendInvoice", {
     chat_id: chatId,
-    title: "Поиск по фото",
-    description: "Один дополнительный поиск вещи по фотографии.",
+    title: "Дополнительный поиск RADAR",
+    description: "Один дополнительный поиск в RADAR: юзернеймы, оценка ника или поиск вещи по фото.",
     payload,
     provider_token: "",
     currency: "XTR",
