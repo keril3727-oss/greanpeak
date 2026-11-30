@@ -278,6 +278,15 @@ async function handlePhoto(message) {
   if (!item.category && !item.model_name && !item.search_terms_ru) {
     return say(chatId, "Не получилось разобрать вещь на фото. Попробуй прислать более чёткое фото целиком и отдельно логотип или бирку.");
   }
+  try {
+    await logAnalyticsEvent(userId, "search_completed", {
+      category: item.category || null,
+      exact_model_confirmed: item.exact_model_confirmed === true,
+      confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0))
+    });
+  } catch (analyticsError) {
+    console.error("RADAR analytics logging error:", analyticsError.message);
+  }
   const query = [item.brand, item.model_name, item.model_code].filter(Boolean).join(" ") || [item.brand, item.category, item.color, item.search_terms_ru].filter(Boolean).join(" ");
   const keyboardRows = makeSearchLinks(item).map(button => [button]);
   keyboardRows.push([{ text: "👕 Примерить", callback_data: "tryon_coming_soon" }]);
@@ -300,6 +309,136 @@ async function handlePhoto(message) {
     "\n\nСверяй фотографии, артикул и характеристики в магазине: похожие вещи могут выглядеть почти одинаково.",
     { inline_keyboard: keyboardRows }
   );
+}
+
+
+async function exactCount(path) {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
+    method: "HEAD",
+    headers: {
+      apikey: SUPABASE_KEY,
+      authorization: "Bearer " + SUPABASE_KEY,
+      Prefer: "count=exact",
+      Range: "0-0"
+    }
+  });
+  if (!response.ok) throw new Error("Не удалось получить статистику: " + path);
+  const total = (response.headers.get("content-range") || "").split("/")[1];
+  if (!total || total === "*") throw new Error("База не вернула точный счётчик");
+  return Number(total);
+}
+
+async function logAnalyticsEvent(userId, eventType, eventData = {}) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return;
+  const response = await fetch(SUPABASE_URL + "/rest/v1/radar_analytics_events", {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_KEY,
+      authorization: "Bearer " + SUPABASE_KEY,
+      "content-type": "application/json",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify({
+      telegram_user_id: Number(userId),
+      event_type: eventType,
+      event_data: eventData
+    })
+  });
+  if (!response.ok) throw new Error("Analytics event insert failed: " + response.status);
+}
+
+async function getFullStatsText() {
+  const now = new Date();
+  const startToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const start7d = new Date(now.getTime() - 7 * 86400000).toISOString();
+  const start30d = new Date(now.getTime() - 30 * 86400000).toISOString();
+  const weekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const day = weekStart.getUTCDay();
+  weekStart.setUTCDate(weekStart.getUTCDate() - ((day + 6) % 7));
+  const weekIso = weekStart.toISOString();
+
+  const [
+    totalUsers, todayUsers, sevenDayUsers, thirtyDayUsers, referredUsers,
+    searchesToday, searches7d, searches30d, totalCompletedEvents,
+    paymentCount, paidUsers, referralRows
+  ] = await Promise.all([
+    exactCount("radar_bot_users?select=telegram_user_id"),
+    exactCount("radar_bot_users?created_at=gte." + encodeURIComponent(startToday) + "&select=telegram_user_id"),
+    exactCount("radar_bot_users?created_at=gte." + encodeURIComponent(start7d) + "&select=telegram_user_id"),
+    exactCount("radar_bot_users?created_at=gte." + encodeURIComponent(start30d) + "&select=telegram_user_id"),
+    exactCount("radar_bot_users?referred_by=not.is.null&select=telegram_user_id"),
+    exactCount("radar_analytics_events?event_type=eq.search_completed&created_at=gte." + encodeURIComponent(startToday) + "&select=id"),
+    exactCount("radar_analytics_events?event_type=eq.search_completed&created_at=gte." + encodeURIComponent(start7d) + "&select=id"),
+    exactCount("radar_analytics_events?event_type=eq.search_completed&created_at=gte." + encodeURIComponent(start30d) + "&select=id"),
+    exactCount("radar_analytics_events?event_type=eq.search_completed&select=id"),
+    exactCount("radar_search_payments?select=telegram_payment_charge_id"),
+    exactCount("radar_search_payments?select=telegram_user_id"),
+    getReferralLeaderboard()
+  ]);
+
+  let offset = 0;
+  let freeUsed = 0;
+  let paidCredits = 0;
+  let usageUsers = new Set();
+  while (true) {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/radar_search_usage?select=telegram_user_id,free_used,paid_credits&order=week_start.asc&limit=1000&offset=" + offset, {
+      headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY }
+    });
+    if (!response.ok) throw new Error("Не удалось загрузить статистику поисков");
+    const rows = await response.json();
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    for (const row of rows) {
+      freeUsed += Number(row.free_used || 0);
+      paidCredits += Number(row.paid_credits || 0);
+      usageUsers.add(Number(row.telegram_user_id));
+    }
+    offset += rows.length;
+    if (rows.length < 1000) break;
+  }
+
+  const paymentResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_search_payments?select=amount&limit=10000", {
+    headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY }
+  });
+  if (!paymentResponse.ok) throw new Error("Не удалось загрузить платежи");
+  const paymentRows = await paymentResponse.json();
+  const stars = Array.isArray(paymentRows) ? paymentRows.reduce((sum, row) => sum + Number(row.amount || 0), 0) : 0;
+  const top = (Array.isArray(referralRows) ? referralRows : []).slice(0, 5)
+    .map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0))
+    .join("\n");
+  const trackedSearches = totalCompletedEvents;
+  const derivedConsumed = freeUsed + paymentCount - paidCredits;
+
+  return [
+    "📊 ПОЛНАЯ СТАТИСТИКА RADAR",
+    "",
+    "👥 ПОЛЬЗОВАТЕЛИ",
+    "Всего: " + totalUsers,
+    "Новые сегодня: " + todayUsers,
+    "Новые за 7 дней: " + sevenDayUsers,
+    "Новые за 30 дней: " + thirtyDayUsers,
+    "Пришли по рефералке: " + referredUsers,
+    "",
+    "🔎 ПОИСКИ",
+    "Успешные поиски с момента включения аналитики: " + trackedSearches,
+    "Успешные за сегодня: " + searchesToday,
+    "Успешные за 7 дней: " + searches7d,
+    "Успешные за 30 дней: " + searches30d,
+    "Списано бесплатных поисков за всё время: " + freeUsed,
+    "Всего оплаченных поисков по платежам: " + paymentCount,
+    "Осталось платных поисков: " + paidCredits,
+    "Пользователей с историей поисков: " + usageUsers.size,
+    "Расчётно использовано поисков по лимитам: " + Math.max(0, derivedConsumed),
+    "",
+    "⭐ ОПЛАТЫ",
+    "Платежей: " + paymentCount,
+    "Плательщиков: " + paidUsers,
+    "Получено: " + stars + " Stars",
+    "",
+    "🏆 ТОП ПРИГЛАШЕНИЙ",
+    top || "Пока нет приглашений",
+    "",
+    "ℹ️ События успешного поиска учитываются с момента включения подробной аналитики. Исторический расход показан отдельно по счётчикам лимитов."
+  ].join("\n");
 }
 
 module.exports = async function handler(req, res) {
@@ -434,20 +573,7 @@ module.exports = async function handler(req, res) {
       await say(chatId, "🎁 Твоя реферальная ссылка:\n" + referralLink(message.from.id) + "\n\nПриглашено новых пользователей: " + inviteCount + "\n\nЗасчитываются только новые аккаунты, которые впервые запускают бота по твоей ссылке.");
     } else if ((["/users", "/stats"].includes(String(message.text || "").split("@")[0])) &&
       (String(message.from?.username || "").toLowerCase() === "verpot" || String(chatId) === NEW_USERS_CHAT_ID)) {
-      const totalResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=telegram_user_id", {
-        method: "HEAD",
-        headers: {
-          apikey: SUPABASE_KEY,
-          authorization: "Bearer " + SUPABASE_KEY,
-          Prefer: "count=exact",
-          Range: "0-0"
-        }
-      });
-      if (!totalResponse.ok) throw new Error("Не удалось получить точное количество пользователей");
-      const contentRange = totalResponse.headers.get("content-range") || "";
-      const total = contentRange.split("/")[1];
-      if (!total || total === "*") throw new Error("База не вернула точный счётчик");
-      await say(chatId, "👥 RADAR — статистика\n\nВсего уникальных пользователей: " + Number(total).toLocaleString("ru-RU") + "\n\nКоманда обновляет число прямо из базы данных.");
+      await say(chatId, await getFullStatsText());
     } else if ((String(message.text || "").split("@")[0] === "/refstats" || String(message.text || "").split("@")[0] === "/refleaderboard") &&
       (String(message.from?.username || "").toLowerCase() === "verpot" || String(chatId) === NEW_USERS_CHAT_ID)) {
       const rows = await getReferralLeaderboard();
