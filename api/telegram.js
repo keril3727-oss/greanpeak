@@ -729,14 +729,18 @@ module.exports = async function handler(req, res) {
       await handlePhoto(message);
     } else if (message.text === "/start" || String(message.text || "").startsWith("/start ")) {
       await trackNewUser(message);
+      await Promise.all([
+        telegram("setMyDescription", { description: "RADAR — поиск одежды по фото, поиск Telegram-юзернеймов и оценка ников. Используй кнопки меню, чтобы начать." }),
+        telegram("setMyShortDescription", { short_description: "Поиск одежды, Telegram-юзернеймов и оценка ников. RADAR Premium — безлимит." })
+      ]);
       const firstName = String(message.from?.first_name || "").trim();
       const welcomeText =
-        "Привет" + (firstName ? ", " + firstName : "") + "! 👋\\n\\n" +
-        "Добро пожаловать в RADAR — твой помощник для поиска и оценки в Telegram.\\n\\n" +
-        "🔎 ЧТО УМЕЕТ RADAR\\n" +
-        "👕 Поиск одежды по фото — попробуем определить бренд и модель, подберём ссылки на магазины.\\n" +
-        "🔤 Поиск юзернеймов — подбор коротких Telegram-имён по длине.\\n" +
-        "⭐ Оценка ников — читаемость, компактность и стиль.\\n\\n" +
+        "Привет" + (firstName ? ", " + firstName : "") + "! 👋\n\n" +
+        "Добро пожаловать в RADAR — твой помощник для поиска и оценки в Telegram.\n\n" +
+        "🔎 ЧТО УМЕЕТ RADAR\n" +
+        "👕 Поиск одежды по фото — попробуем определить бренд и модель, подберём ссылки на магазины.\n" +
+        "🔤 Поиск юзернеймов — подбор коротких Telegram-имён по длине.\n" +
+        "⭐ Оценка ников — читаемость, компактность и стиль.\n\n" +
         "💎 RADAR PREMIUM — безлимитный доступ ко всем поискам. Нажми кнопку Premium в меню, чтобы посмотреть тарифы.";
       await say(chatId, welcomeText, keyboard());
     } else if (String(message.text || "").split("@")[0] === "/giveaway" &&
