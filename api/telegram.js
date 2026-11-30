@@ -122,7 +122,7 @@ async function say(chatId, text, replyMarkup) {
 }
 
 function keyboard() {
-  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
+  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "⭐ Оценить ник" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
 }
 
 async function identifyImage(bytes, mimeType) {
@@ -294,6 +294,40 @@ async function sendUsernameCandidates(chatId, length, withDigits) {
     ":\n\n" + names.map((name, i) => (i + 1) + ". @" + name).join("\n") +
     "\n\nНажми на вариант, чтобы открыть его в Telegram. Это подбор вариантов, а не подтверждение свободного статуса — проверь возможность занять ник в настройках Telegram.",
     { inline_keyboard: rows });
+}
+
+function rateUsername(raw) {
+  const username = String(raw || "").trim().replace(/^@/, "").replace(/^https?:\/\/(?:www\.)?t\.me\//i, "").replace(/\/$/, "");
+  if (!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(username)) return null;
+  const lower = username.toLowerCase();
+  const length = username.length;
+  const hasDigits = /\d/.test(username);
+  const hasUnderscore = username.includes("_");
+  const repeated = /(.)\1{2,}/i.test(username);
+  const alternating = /[a-z][0-9]|[0-9][a-z]/i.test(username);
+  const vowelCount = (lower.match(/[aeiou]/g) || []).length;
+  const pronounceability = Math.max(1, Math.min(10, Math.round(4 + vowelCount / length * 12 - (hasDigits ? 1 : 0) - (hasUnderscore ? 1 : 0))));
+  const compactness = length <= 6 ? 10 : length <= 8 ? 8 : length <= 10 ? 7 : 5;
+  const cleanliness = Math.max(1, 10 - (hasDigits ? 2 : 0) - (hasUnderscore ? 2 : 0) - (repeated ? 2 : 0));
+  const score = Math.max(1, Math.min(10, Math.round((pronounceability + compactness + cleanliness) / 3)));
+  const rarity = length <= 5 && !hasDigits && !hasUnderscore ? "Высокая потенциальная редкость" : length <= 7 && !hasDigits && !hasUnderscore ? "Выше средней" : "Обычная";
+  return { username, score, pronounceability, compactness, cleanliness, rarity, hasDigits, hasUnderscore };
+}
+
+async function sendUsernameRating(chatId, raw) {
+  const rating = rateUsername(raw);
+  if (!rating) return say(chatId, "Не получилось распознать ник. Отправь в формате @username (5–32 символа, латинские буквы, цифры или подчёркивание).");
+  const link = "https://t.me/" + rating.username;
+  await say(chatId,
+    "⭐ ОЦЕНКА НИКА @" + rating.username + "\n\n" +
+    "🏆 Общая оценка: " + rating.score + "/10\n" +
+    "📖 Читаемость: " + rating.pronounceability + "/10\n" +
+    "⚡ Компактность: " + rating.compactness + "/10\n" +
+    "✨ Чистота написания: " + rating.cleanliness + "/10\n" +
+    "💎 Потенциальная редкость: " + rating.rarity + "\n\n" +
+    "Оценка рассчитана по длине и написанию ника. Это не оценка рыночной цены, не проверка доступности и не подтверждение лота на Fragment.",
+    { inline_keyboard: [[{ text: "🔗 Открыть профиль", url: link }], [{ text: "⭐ Оценить другой ник", callback_data: "uname_rate_other" }]] }
+  );
 }
 
 async function handlePhoto(message) {
@@ -510,6 +544,11 @@ module.exports = async function handler(req, res) {
     if (length >= 5 && length <= 10) await sendUsernameCandidates(callback.message.chat.id, length, withDigits);
     return res.status(200).json({ ok: true });
   }
+  if (callback?.data === "uname_rate_other") {
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id });
+    await say(callback.message.chat.id, "Отправь ник, который хочешь оценить, например @username.");
+    return res.status(200).json({ ok: true });
+  }
   if (callback?.data === "uname_back") {
     await telegram("answerCallbackQuery", { callback_query_id: callback.id });
     await say(callback.message.chat.id, "Выбери длину юзернейма:", usernameLengthKeyboard());
@@ -652,6 +691,12 @@ module.exports = async function handler(req, res) {
       const totalUsers = (totalResponse.headers.get("content-range") || "").split("/")[1] || "—";
       const top = list.slice(0, 30).map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0) + " приглаш.");
       await say(chatId, "📊 Статистика розыгрыша RADAR\nВсего пользователей: " + totalUsers + "\nПришли по реферальным ссылкам: " + totalInvited + "\n\n🏆 Таблица лидеров:\n" + (top.join("\n") || "Пока приглашений нет."));
+    } else if (message.text === "⭐ Оценить ник" || message.text === "/rate") {
+      const own = message.from?.username;
+      if (String(message.text || "").trim() === "/rate" && own) await sendUsernameRating(chatId, "@" + own);
+      else await say(chatId, "⭐ Оценка ника RADAR\n\nОтправь ник для оценки в формате @username. Можно оценить и свой, и чужой ник.");
+    } else if (/^@?[A-Za-z][A-Za-z0-9_]{4,31}$/.test(String(message.text || "").trim())) {
+      await sendUsernameRating(chatId, message.text);
     } else if (message.text === "🔤 Поиск юзернеймов" || message.text === "/nick" || message.text === "/usernames") {
       await say(chatId, "🔎 Поиск коротких Telegram-юзернеймов\n\nВыбери длину:", usernameLengthKeyboard());
     } else if (message.text === "/help" || message.text === "ℹ️ Помощь") {
