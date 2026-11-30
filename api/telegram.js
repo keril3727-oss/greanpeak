@@ -360,7 +360,7 @@ async function getFullStatsText() {
   const [
     totalUsers, todayUsers, sevenDayUsers, thirtyDayUsers, referredUsers,
     searchesToday, searches7d, searches30d, totalCompletedEvents,
-    paymentCount, paidUsers, referralRows
+    paymentCount, referralRows
   ] = await Promise.all([
     exactCount("radar_bot_users?select=telegram_user_id"),
     exactCount("radar_bot_users?created_at=gte." + encodeURIComponent(startToday) + "&select=telegram_user_id"),
@@ -372,7 +372,6 @@ async function getFullStatsText() {
     exactCount("radar_analytics_events?event_type=eq.search_completed&created_at=gte." + encodeURIComponent(start30d) + "&select=id"),
     exactCount("radar_analytics_events?event_type=eq.search_completed&select=id"),
     exactCount("radar_search_payments?select=telegram_payment_charge_id"),
-    exactCount("radar_search_payments?select=telegram_user_id"),
     getReferralLeaderboard()
   ]);
 
@@ -396,12 +395,13 @@ async function getFullStatsText() {
     if (rows.length < 1000) break;
   }
 
-  const paymentResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_search_payments?select=amount&limit=10000", {
+  const paymentResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_search_payments?select=amount,telegram_user_id&limit=10000", {
     headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY }
   });
   if (!paymentResponse.ok) throw new Error("Не удалось загрузить платежи");
   const paymentRows = await paymentResponse.json();
   const stars = Array.isArray(paymentRows) ? paymentRows.reduce((sum, row) => sum + Number(row.amount || 0), 0) : 0;
+  const paidUsers = Array.isArray(paymentRows) ? new Set(paymentRows.map(row => Number(row.telegram_user_id))).size : 0;
   const top = (Array.isArray(referralRows) ? referralRows : []).slice(0, 5)
     .map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0))
     .join("\n");
