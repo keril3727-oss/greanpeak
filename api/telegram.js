@@ -230,7 +230,7 @@ function makeSearchLinks(item) {
     });
   }
   links.push({ text: "💰 Купить по лучшей цене", url: "https://t.me/radar_shmot" });
-  links.push({ text: "📢 Купить рекламу", url: "https://t.me/verpot" });
+  links.push({ text: "📢 Купить рекламу", url: "https://t.me/cezazc" });
   return links;
 }
 
