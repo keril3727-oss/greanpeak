@@ -496,7 +496,7 @@ module.exports = async function handler(req, res) {
       await say(callback.message.chat.id, "🔤 ТВОИ НИКНЕЙМЫ\n\n" + names, { inline_keyboard: [[{ text: "🔄 Ещё варианты", callback_data: callback.data }], [{ text: "🎨 Другой стиль", callback_data: "nickgen_menu" }]] });
     } catch (error) {
       console.error("RADAR nickname generator error:", error.message);
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Не получилось создать ники." });
+      await say(callback.message.chat.id, "Не получилось создать ники. Попробуй нажать ещё раз чуть позже.");
     }
     return res.status(200).json({ ok: true });
   }
