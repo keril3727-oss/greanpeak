@@ -13,11 +13,11 @@ async function trackNewUser(message) {
     let referredBy = refMatch ? Number(refMatch[1]) : null;
     if (!Number.isSafeInteger(referredBy) || referredBy === userId) referredBy = null;
     if (referredBy) {
-      const check = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?telegram_user_id=eq." + referredBy + "&select=telegram_user_id&limit=1", { headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY } });
+      const check = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?telegram_user_id=eq." + referredBy + "&select=telegram_user_id&limit=1", { headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY } });
       const rows = check.ok ? await check.json() : [];
       if (!Array.isArray(rows) || !rows.length) referredBy = null;
     }
-    const response = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users", {
+    const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users", {
       method: "POST",
       headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, "content-type": "application/json", Prefer: "resolution=ignore-duplicates,return=representation" },
       body: JSON.stringify({ telegram_user_id: userId, chat_id: message.chat.id, username: message.from.username || null, first_name: message.from.first_name || null, last_name: message.from.last_name || null, referred_by: referredBy })
@@ -25,13 +25,13 @@ async function trackNewUser(message) {
     if (!response.ok) throw new Error("Supabase insert failed: " + response.status);
     const inserted = await response.json();
     if (!Array.isArray(inserted) || !inserted.length) return;
-    const countResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=telegram_user_id", { method: "HEAD", headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Prefer: "count=exact", Range: "0-0" } });
+    const countResponse = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?select=telegram_user_id", { method: "HEAD", headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Prefer: "count=exact", Range: "0-0" } });
     const total = (countResponse.headers.get("content-range") || "").split("/")[1] || "—";
     const name = [message.from.first_name, message.from.last_name].filter(Boolean).join(" ") || "не указано";
     const username = message.from.username ? "@" + message.from.username : "не указан";
     let refLine = "";
     if (referredBy) {
-      const rr = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?telegram_user_id=eq." + referredBy + "&select=username,first_name&limit=1", { headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY } });
+      const rr = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?telegram_user_id=eq." + referredBy + "&select=username,first_name&limit=1", { headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY } });
       const refs = rr.ok ? await rr.json() : [];
       refLine = "\nПригласил: " + (refs[0]?.username ? "@" + refs[0].username : (refs[0]?.first_name || "ID " + referredBy));
     }
@@ -40,7 +40,7 @@ async function trackNewUser(message) {
 }
 
 async function getReferralCount(userId) {
-  const response = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?referred_by=eq." + Number(userId) + "&select=telegram_user_id", { method: "HEAD", headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Prefer: "count=exact", Range: "0-0" } });
+  const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?referred_by=eq." + Number(userId) + "&select=telegram_user_id", { method: "HEAD", headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Prefer: "count=exact", Range: "0-0" } });
   if (!response.ok) throw new Error("Не удалось получить статистику приглашений");
   const count = Number((response.headers.get("content-range") || "").split("/")[1]);
   return Number.isFinite(count) ? count : 0;
@@ -56,8 +56,22 @@ function referralLink(userId) {
 
 const tg = (method) => "https://api.telegram.org/bot" + BOT_TOKEN + "/" + method;
 
+async function fetchWithDiagnostics(url, options = {}) {
+  try {
+    return await fetchWithDiagnostics(url, options);
+  } catch (error) {
+    let host = "unknown-host";
+    try { host = new URL(url).hostname; } catch (_) {}
+    const method = String(options.method || "GET").toUpperCase();
+    const detail = error && (error.cause?.code || error.code || error.message) || "unknown network error";
+    const wrapped = new Error("Network request failed [" + method + " " + host + "]: " + detail);
+    wrapped.cause = error;
+    throw wrapped;
+  }
+}
+
 async function telegram(method, payload) {
-  const r = await fetch(tg(method), {
+  const r = await fetchWithDiagnostics(tg(method), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload)
@@ -73,7 +87,7 @@ async function broadcastPost(postText, photoFileId) {
   let failed = 0;
   let offset = 0;
   while (true) {
-    const response = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=chat_id&order=telegram_user_id.asc", {
+    const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?select=chat_id&order=telegram_user_id.asc", {
       headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Range: offset + "-" + (offset + 499) }
     });
     if (!response.ok) throw new Error("Не удалось загрузить список пользователей");
@@ -142,7 +156,7 @@ async function identifyImage(bytes, mimeType) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      const r = await fetch(url, {
+      const r = await fetchWithDiagnostics(url, {
         method: "POST",
         signal: controller.signal,
         headers: { "content-type": "application/json" },
@@ -169,10 +183,10 @@ async function identifyImage(bytes, mimeType) {
 }
 
 async function getFileBytes(fileId) {
-  const infoResponse = await fetch(tg("getFile") + "?file_id=" + encodeURIComponent(fileId));
+  const infoResponse = await fetchWithDiagnostics(tg("getFile") + "?file_id=" + encodeURIComponent(fileId));
   const info = await infoResponse.json();
   if (!info.ok || !info.result?.file_path) throw new Error("Не удалось получить фотографию");
-  const file = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + info.result.file_path);
+  const file = await fetchWithDiagnostics("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + info.result.file_path);
   if (!file.ok) throw new Error("Не удалось скачать фотографию");
   const type = file.headers.get("content-type") || "image/jpeg";
   const bytes = await file.arrayBuffer();
@@ -218,7 +232,7 @@ function makeSearchLinks(item) {
 
 async function supabaseRpc(name, body) {
   if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error("Supabase billing is not configured");
-  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+  const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
     headers: {
       apikey: SUPABASE_KEY,
@@ -270,7 +284,7 @@ async function generateNicknames(style) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch(url, { method: "POST", signal: controller.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.9, responseMimeType: "application/json" } }) });
+      const response = await fetchWithDiagnostics(url, { method: "POST", signal: controller.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.9, responseMimeType: "application/json" } }) });
       const data = await response.json();
       if (response.ok) {
         const raw = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
@@ -356,7 +370,7 @@ async function handlePhoto(message) {
 
 
 async function exactCount(path) {
-  const response = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
+  const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/" + path, {
     method: "HEAD",
     headers: {
       apikey: SUPABASE_KEY,
@@ -373,7 +387,7 @@ async function exactCount(path) {
 
 async function logAnalyticsEvent(userId, eventType, eventData = {}) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return;
-  const response = await fetch(SUPABASE_URL + "/rest/v1/radar_analytics_events", {
+  const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_analytics_events", {
     method: "POST",
     headers: {
       apikey: SUPABASE_KEY,
@@ -423,7 +437,7 @@ async function getFullStatsText() {
   let paidCredits = 0;
   let usageUsers = new Set();
   while (true) {
-    const response = await fetch(SUPABASE_URL + "/rest/v1/radar_search_usage?select=telegram_user_id,free_used,paid_credits&order=week_start.asc&limit=1000&offset=" + offset, {
+    const response = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_search_usage?select=telegram_user_id,free_used,paid_credits&order=week_start.asc&limit=1000&offset=" + offset, {
       headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY }
     });
     if (!response.ok) throw new Error("Не удалось загрузить статистику поисков");
@@ -438,7 +452,7 @@ async function getFullStatsText() {
     if (rows.length < 1000) break;
   }
 
-  const paymentResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_search_payments?select=amount,telegram_user_id&limit=10000", {
+  const paymentResponse = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_search_payments?select=amount,telegram_user_id&limit=10000", {
     headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY }
   });
   if (!paymentResponse.ok) throw new Error("Не удалось загрузить платежи");
@@ -495,7 +509,7 @@ module.exports = async function handler(req, res) {
       const names = await generateNicknames(callback.data.split(":")[1]);
       await say(callback.message.chat.id, "🔤 ТВОИ НИКНЕЙМЫ\n\n" + names, { inline_keyboard: [[{ text: "🔄 Ещё варианты", callback_data: callback.data }], [{ text: "🎨 Другой стиль", callback_data: "nickgen_menu" }]] });
     } catch (error) {
-      console.error("RADAR nickname generator error:", error.message);
+      console.error("RADAR nickname generator error:", error.stack || error.message);
       await say(callback.message.chat.id, "Не получилось создать ники. Попробуй нажать ещё раз чуть позже.");
     }
     return res.status(200).json({ ok: true });
@@ -606,7 +620,7 @@ module.exports = async function handler(req, res) {
       let failed = 0;
       let offset = 0;
       while (true) {
-        const usersResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=chat_id&order=telegram_user_id.asc", {
+        const usersResponse = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?select=chat_id&order=telegram_user_id.asc", {
           headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Range: offset + "-" + (offset + 499) }
         });
         if (!usersResponse.ok) throw new Error("Не удалось загрузить список участников для рассылки");
@@ -638,7 +652,7 @@ module.exports = async function handler(req, res) {
       const rows = await getReferralLeaderboard();
       const list = Array.isArray(rows) ? rows : [];
       const totalInvited = list.reduce((sum, row) => sum + Number(row.invited_count || 0), 0);
-      const totalResponse = await fetch(SUPABASE_URL + "/rest/v1/radar_bot_users?select=telegram_user_id", { method: "HEAD", headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Prefer: "count=exact", Range: "0-0" } });
+      const totalResponse = await fetchWithDiagnostics(SUPABASE_URL + "/rest/v1/radar_bot_users?select=telegram_user_id", { method: "HEAD", headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + SUPABASE_KEY, Prefer: "count=exact", Range: "0-0" } });
       const totalUsers = (totalResponse.headers.get("content-range") || "").split("/")[1] || "—";
       const top = list.slice(0, 30).map((row, i) => (i + 1) + ". " + (row.username ? "@" + row.username : (row.first_name || "Без имени")) + " — " + Number(row.invited_count || 0) + " приглаш.");
       await say(chatId, "📊 Статистика розыгрыша RADAR\nВсего пользователей: " + totalUsers + "\nПришли по реферальным ссылкам: " + totalInvited + "\n\n🏆 Таблица лидеров:\n" + (top.join("\n") || "Пока приглашений нет."));
@@ -652,7 +666,7 @@ module.exports = async function handler(req, res) {
       await say(chatId, "Чтобы начать поиск, отправь фотографию вещи.");
     }
   } catch (error) {
-    console.error("RADAR bot error:", error.message);
+    console.error("RADAR bot error:", error.stack || error.message);
     await say(chatId, error.message.includes("Поиск не выполнен") ? error.message : (error.message || "Не удалось обработать запрос. Попробуй ещё раз чуть позже."));
   }
   return res.status(200).json({ ok: true });
