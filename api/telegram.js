@@ -264,10 +264,10 @@ async function sendStarsInvoice(chatId, userId) {
 }
 
 const RADAR_PREMIUM_PLANS = {
-  "1": { days: 1, stars: 35, title: "RADAR Premium — 1 день" },
-  "7": { days: 7, stars: 150, title: "RADAR Premium — 7 дней" },
-  "14": { days: 14, stars: 270, title: "RADAR Premium — 14 дней" },
-  "30": { days: 30, stars: 750, title: "RADAR Premium — 30 дней" }
+  "1": { days: 1, stars: 18, title: "RADAR Premium — 1 день" },
+  "7": { days: 7, stars: 75, title: "RADAR Premium — 7 дней" },
+  "14": { days: 14, stars: 135, title: "RADAR Premium — 14 дней" },
+  "30": { days: 30, stars: 375, title: "RADAR Premium — 30 дней" }
 };
 
 async function sendPremiumMenu(chatId, userId, notice = "") {
@@ -280,10 +280,10 @@ async function sendPremiumMenu(chatId, userId, notice = "") {
     ? "💎 RADAR PREMIUM АКТИВЕН\nДействует до: " + expiry + "\n\nПродлить подписку можно ниже."
     : "💎 RADAR PREMIUM\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nВыбери срок подписки:");
   await say(chatId, (notice ? notice + "\n\n" : "") + text, { inline_keyboard: [
-    [{ text: "1 день — 35 ⭐", callback_data: "premium_buy:1" }],
-    [{ text: "7 дней — 150 ⭐", callback_data: "premium_buy:7" }],
-    [{ text: "14 дней — 270 ⭐", callback_data: "premium_buy:14" }],
-    [{ text: "30 дней — 750 ⭐", callback_data: "premium_buy:30" }]
+    [{ text: "1 день — 18 ⭐", callback_data: "premium_buy:1" }],
+    [{ text: "7 дней — 75 ⭐", callback_data: "premium_buy:7" }],
+    [{ text: "14 дней — 135 ⭐", callback_data: "premium_buy:14" }],
+    [{ text: "30 дней — 375 ⭐", callback_data: "premium_buy:30" }]
   ] });
 }
 
