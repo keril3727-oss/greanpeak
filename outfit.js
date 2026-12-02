@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const tg=window.Telegram&&window.Telegram.WebApp;
 tg?.ready();tg?.expand();
 const initData=tg?.initData||"";
-let isAdmin=false,contest=null,myEntry=null,selectedFile=null;
+let isAdmin=false,isPremium=false,contest=null,myEntry=null,selectedFile=null;
 const contestOpen=()=>contest?.status==="active"&&contest?.ends_at&&Date.now()<new Date(contest.ends_at).getTime();
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(action,data={}){
@@ -45,7 +45,7 @@ async function load(){
  try{
   if(!initData){$("leaderboard").innerHTML='<div class="empty">Открой мини-приложение через Telegram-бота RADAR.</div>';$("submitPhoto").disabled=true;return}
   const d=await api("init");
-  contest=d.contest;isAdmin=!!d.is_admin;myEntry=d.my_entry||null;
+  contest=d.contest;isAdmin=!!d.is_admin;isPremium=!!d.is_premium;myEntry=d.my_entry||null;
   $("contestStatus").textContent="";
   showStatus();
   $("adminContestStatus").textContent=contest.status==="draft"?"Конкурс ещё не запущен.":"Статус: "+(contest.status==="active"?"идёт":"завершён")+".";
@@ -53,13 +53,20 @@ async function load(){
   $("startContest").hidden=!(isAdmin&&contest.status==="draft");
   $("finishContest").hidden=!(isAdmin&&contest.status==="active");
   drawLeaderboard(d.leaderboard||[]);
-  if(myEntry){
-   $("submitStatus").textContent="Твоя фотография уже участвует. Повторная заявка не нужна.";
+  if(!isPremium){
+   $("submitStatus").textContent="🔒 Участие доступно только пользователям с активным RADAR Premium. Открой @P_radar_bot и выбери 💎 RADAR Premium.";
    $("submitPhoto").disabled=true;
-  }else if(!contestOpen()){
-   $("submitStatus").textContent=contest.status==="draft"?"Отправка откроется после запуска конкурса.":"Конкурс завершён.";
-   $("submitPhoto").disabled=true;
-  }else{$("submitStatus").textContent="Можно отправить одну фотографию."; $("submitPhoto").disabled=!selectedFile}
+   $("photo").disabled=true;$("alias").disabled=true;
+  }else{
+   $("photo").disabled=false;$("alias").disabled=false;
+   if(myEntry){
+    $("submitStatus").textContent="Твоя фотография уже участвует. Повторная заявка не нужна.";
+    $("submitPhoto").disabled=true;
+   }else if(!contestOpen()){
+    $("submitStatus").textContent=contest.status==="draft"?"Отправка откроется после запуска конкурса.":"Конкурс завершён.";
+    $("submitPhoto").disabled=true;
+   }else{$("submitStatus").textContent="Можно отправить одну фотографию."; $("submitPhoto").disabled=!selectedFile}
+  }
   if(isAdmin)drawAdmin(d.admin_entries||[]);
  }catch(e){$("leaderboard").innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
 }
