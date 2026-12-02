@@ -54,7 +54,12 @@ async function main(req,res){
   const isAdmin=admin(user);
   const action=String(body.action||"");
   if(action==="init"){
-   const c=await config(),all=await entries();
+   const c=await config();
+   if(c.status==="active"&&c.ends_at&&Date.now()>new Date(c.ends_at).getTime()){
+    await sb("/rest/v1/radar_outfit_battle_config?id=eq.true",{method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({status:"finished",updated_at:new Date().toISOString()})});
+    c.status="finished";
+   }
+   const all=await entries();
    const own=all.find(x=>String(x.telegram_user_id)===String(user.id))||null;
    return response(res,200,{contest:c,is_admin:isAdmin,my_entry:own?{score:own.score,created_at:own.created_at}:null,leaderboard:all.map(({telegram_user_id,score_note,...x})=>x),admin_entries:isAdmin?all:undefined});
   }
