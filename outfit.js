@@ -4,6 +4,7 @@ const tg=window.Telegram&&window.Telegram.WebApp;
 tg?.ready();tg?.expand();
 const initData=tg?.initData||"";
 let isAdmin=false,contest=null,myEntry=null,selectedFile=null;
+const contestOpen=()=>contest?.status==="active"&&contest?.ends_at&&Date.now()<new Date(contest.ends_at).getTime();
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(action,data={}){
  const r=await fetch("/api/outfit-battle",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,initData,...data})});
@@ -48,7 +49,6 @@ async function load(){
   $("contestStatus").textContent="";
   showStatus();
   $("adminContestStatus").textContent=contest.status==="draft"?"Конкурс ещё не запущен.":"Статус: "+(contest.status==="active"?"идёт":"завершён")+".";
-  $("admin-tab");
   document.querySelector(".admin-tab").hidden=!isAdmin;
   $("startContest").hidden=!(isAdmin&&contest.status==="draft");
   $("finishContest").hidden=!(isAdmin&&contest.status==="active");
@@ -56,7 +56,7 @@ async function load(){
   if(myEntry){
    $("submitStatus").textContent="Твоя фотография уже участвует. Повторная заявка не нужна.";
    $("submitPhoto").disabled=true;
-  }else if(contest.status!=="active"){
+  }else if(!contestOpen()){
    $("submitStatus").textContent=contest.status==="draft"?"Отправка откроется после запуска конкурса.":"Конкурс завершён.";
    $("submitPhoto").disabled=true;
   }else{$("submitStatus").textContent="Можно отправить одну фотографию."; $("submitPhoto").disabled=!selectedFile}
@@ -76,7 +76,7 @@ async function compress(file){
 }
 $("photo").addEventListener("change",()=>{
  const file=$("photo").files?.[0];selectedFile=file||null;
- if(file){$("preview").src=URL.createObjectURL(file);$("preview").hidden=false;$("submitPhoto").disabled=!(contest?.status==="active"&&!myEntry);$("submitStatus").textContent="Фото выбрано. Нажми «Отправить на конкурс»."}
+ if(file){$("preview").src=URL.createObjectURL(file);$("preview").hidden=false;$("submitPhoto").disabled=!(contestOpen()&&!myEntry);$("submitStatus").textContent="Фото выбрано. Нажми «Отправить на конкурс»."}
  else{$("preview").hidden=true;$("submitPhoto").disabled=true}
 });
 $("submitPhoto").onclick=async()=>{
