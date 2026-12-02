@@ -36,10 +36,9 @@
         <div class="upload-icon">＋</div>
         <h3>Загрузи фотографию</h3>
         <p>Покажи одежду и обувь целиком. Лучше выбрать чёткое фото при хорошем освещении.</p>
-        <label for="alias">Твой псевдоним</label>
-        <input id="alias" type="text" maxlength="24" placeholder="Например, BlueFox" autocomplete="nickname">
+        <div class="alias-field"><label for="alias">1. Придумай псевдоним</label><input id="alias" class="alias-input" type="text" maxlength="24" placeholder="Например: BlueFox" autocomplete="nickname" dir="ltr"><small>От 2 до 24 символов. Именно это имя увидят в рейтинге.</small></div>
+        <label for="photo" class="choose-btn">2. Выбрать фото</label>
         <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
-        <label for="photo" class="choose-btn">Выбрать фото</label>
         <img id="preview" alt="Предпросмотр фото" hidden>
         <button id="submitPhoto" class="primary-btn" disabled>Отправить на конкурс</button>
         <div id="submitStatus" class="form-status"></div>
