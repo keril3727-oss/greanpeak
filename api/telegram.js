@@ -270,6 +270,7 @@ async function sendStarsInvoice(chatId, userId) {
 }
 
 const RADAR_PREMIUM_PLANS = {
+  "0": { days: 0, stars: 2000, title: "RADAR Premium — навсегда" },
   "1": { days: 1, stars: 19, title: "RADAR Premium — 1 день" },
   "7": { days: 7, stars: 77, title: "RADAR Premium — 7 дней" },
   "14": { days: 14, stars: 138, title: "RADAR Premium — 14 дней" },
@@ -283,9 +284,10 @@ async function sendPremiumMenu(chatId, userId, notice = "") {
   }
   const expiry = status?.expires_at ? new Date(status.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "";
   const text = (status?.active
-    ? "💎 RADAR PREMIUM АКТИВЕН\nДействует до: " + expiry + "\n\nПродлить подписку можно ниже."
+    ? "💎 RADAR PREMIUM АКТИВЕН\n" + (status?.is_lifetime ? "Действует: навсегда" : "Действует до: " + expiry) + "\n\nПродлить подписку можно ниже."
     : "💎 RADAR PREMIUM\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nВыбери срок подписки:");
   await say(chatId, (notice ? notice + "\n\n" : "") + text, { inline_keyboard: [
+    [{ text: "Навсегда — 2 000 ⭐", callback_data: "premium_buy:0" }],
     [{ text: "1 день — 19 ⭐", callback_data: "premium_buy:1" }],
     [{ text: "7 дней — 77 ⭐", callback_data: "premium_buy:7" }],
     [{ text: "14 дней — 138 ⭐", callback_data: "premium_buy:14" }],
@@ -659,7 +661,7 @@ module.exports = async function handler(req, res) {
     try {
       const query = update.pre_checkout_query;
       const searchMatch = String(query.invoice_payload || "").match(/^radar_search:(\d+):\d+$/);
-      const premiumMatch = String(query.invoice_payload || "").match(/^radar_premium:(\d+):(1|7|14|30):\d+$/);
+      const premiumMatch = String(query.invoice_payload || "").match(/^radar_premium:(\d+):(0|1|7|14|30):\d+$/);
       const premiumPlan = premiumMatch ? RADAR_PREMIUM_PLANS[premiumMatch[2]] : null;
       const validPayload = (
         (searchMatch && Number(searchMatch[1]) === Number(query.from?.id) && query.currency === "XTR" && query.total_amount === 5) ||
@@ -706,7 +708,7 @@ module.exports = async function handler(req, res) {
     } else if (message.successful_payment) {
       const payment = message.successful_payment;
       const payload = String(payment.invoice_payload || "");
-      const premiumMatch = payload.match(/^radar_premium:(\d+):(1|7|14|30):\d+$/);
+      const premiumMatch = payload.match(/^radar_premium:(\d+):(0|1|7|14|30):\d+$/);
       if (premiumMatch) {
         const plan = RADAR_PREMIUM_PLANS[premiumMatch[2]];
         if (Number(premiumMatch[1]) !== Number(message.from?.id) || payment.currency !== "XTR" || !plan || payment.total_amount !== plan.stars) {
@@ -718,7 +720,7 @@ module.exports = async function handler(req, res) {
           p_amount: payment.total_amount,
           p_duration_days: plan.days
         });
-        const expiry = result?.expires_at ? new Date(result.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "";
+        const expiry = result?.is_lifetime ? "навсегда" : (result?.expires_at ? new Date(result.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "");
         await say(chatId, result?.activated
           ? "💎 RADAR Premium активирован!\\nБезлимитный доступ включён до " + expiry + "."
           : "Этот платёж уже был учтён. Проверь статус командой /premium.");
