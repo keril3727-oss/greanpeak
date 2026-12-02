@@ -26,7 +26,7 @@ function drawLeaderboard(rows){
  const el=$("leaderboard");
  if(!rows?.length){el.innerHTML='<div class="empty">Пока нет участников. Стань первым!</div>';return}
  el.innerHTML=rows.map((x,i)=>{
- const name=x.username?"@"+x.username:(x.first_name||"Участник");
+ const name=x.first_name||"Участник";
  const score=x.score===null||x.score===undefined?'<span class="score pending">Ожидает оценки</span>':'<span class="score">'+Number(x.score).toFixed(1)+'/10</span>';
  const rankClass=i===0?"gold":i===1?"silver":i===2?"bronze":"";
  return '<article class="entry"><div class="rank '+rankClass+'">'+(i+1)+'</div><img src="'+esc(x.photo_url)+'" alt="Образ участника"><div><div class="entry-name">'+esc(name)+'</div><div class="entry-meta">Участник конкурса</div></div>'+score+'</article>';
@@ -36,7 +36,7 @@ function drawAdmin(rows){
  const el=$("adminEntries");
  if(!rows?.length){el.innerHTML='<div class="empty">Заявок пока нет.</div>';return}
  el.innerHTML=rows.map(x=>{
- const name=x.username?"@"+x.username:(x.first_name||"Участник");
+ const name=x.first_name||"Участник";
  const val=x.score===null||x.score===undefined?"":Number(x.score).toFixed(1);
  return '<article class="admin-entry"><img src="'+esc(x.photo_url)+'" alt=""><div><strong>'+esc(name)+'</strong><small>ID: '+esc(x.telegram_user_id)+' · '+new Date(x.created_at).toLocaleString("ru-RU")+'</small><div class="score-row"><input type="number" min="0" max="10" step="0.1" value="'+val+'" placeholder="0–10" data-score="'+esc(x.telegram_user_id)+'"><button data-save-score="'+esc(x.telegram_user_id)+'">Сохранить оценку</button></div><button class="delete-entry" data-delete-entry="'+esc(x.telegram_user_id)+'">Удалить карточку</button></div></article>';
  }).join("");
@@ -82,7 +82,9 @@ $("photo").addEventListener("change",()=>{
 $("submitPhoto").onclick=async()=>{
  if(!selectedFile)return;
  $("submitPhoto").disabled=true;$("submitStatus").textContent="Подготавливаем фото и отправляем…";
- try{const image=await compress(selectedFile);await api("submit",{image_base64:image});$("submitStatus").textContent="Готово! Твоя заявка добавлена в рейтинг.";$("photo").value="";selectedFile=null;await load()}
+ try{const alias=$("alias").value.trim();
+ if(alias.length<2||alias.length>24){$("submitStatus").textContent="Укажи псевдоним от 2 до 24 символов."; $("submitPhoto").disabled=false;return}
+ const image=await compress(selectedFile);await api("submit",{image_base64:image,alias});$("submitStatus").textContent="Готово! Твоя заявка добавлена в рейтинг.";$("photo").value="";selectedFile=null;await load()}
  catch(e){$("submitStatus").textContent=e.message;$("submitPhoto").disabled=false}
 };
 $("refresh").onclick=load;
