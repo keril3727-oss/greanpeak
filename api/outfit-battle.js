@@ -61,7 +61,7 @@ async function main(req,res){
    }
    const all=await entries();
    const own=all.find(x=>String(x.telegram_user_id)===String(user.id))||null;
-   return response(res,200,{contest:c,is_admin:isAdmin,my_entry:own?{score:own.score,created_at:own.created_at}:null,leaderboard:all.map(({telegram_user_id,score_note,...x})=>x),admin_entries:isAdmin?all:undefined});
+   return response(res,200,{contest:c,is_admin:isAdmin,my_entry:own?{score:own.score,created_at:own.created_at}:null,leaderboard:all.map(({telegram_user_id,username,score_note,...x})=>x),admin_entries:isAdmin?all:undefined});
   }
   if(action==="submit"){
    const c=await config();
@@ -77,7 +77,9 @@ async function main(req,res){
    const uploaded=await fetch(SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+path,{method:"POST",headers:{"apikey":SERVICE_KEY,"Authorization":"Bearer "+SERVICE_KEY,"Content-Type":"image/jpeg","x-upsert":"false"},body:bytes});
    if(!uploaded.ok)throw new Error("Не удалось сохранить фотографию.");
    try{
-    await sb("/rest/v1/radar_outfit_battle_entries",{method:"POST",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({telegram_user_id:user.id,username:user.username||null,first_name:user.first_name||null,photo_path:path})});
+    const alias=String(body.alias||"").trim();
+    if(alias.length<2||alias.length>24||/[<>\u0000-\u001f]/.test(alias))throw new Error("Псевдоним должен содержать от 2 до 24 символов.");
+    await sb("/rest/v1/radar_outfit_battle_entries",{method:"POST",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({telegram_user_id:user.id,username:null,first_name:alias,photo_path:path})});
    }catch(e){
     await fetch(SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+path,{method:"DELETE",headers:{"apikey":SERVICE_KEY,"Authorization":"Bearer "+SERVICE_KEY}});
     throw e;
