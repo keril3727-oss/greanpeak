@@ -106,7 +106,7 @@ async function main(req,res){
    }
    if(action==="admin_delete"){
     const id=String(body.telegram_user_id||"");
-    if(!/^\\d{4,20}$/.test(id))return response(res,400,{error:"Некорректный ID участника."});
+    if(!/^\d{4,20}$/.test(id))return response(res,400,{error:"Некорректный ID участника."});
     const rows=await sb("/rest/v1/radar_outfit_battle_entries?select=telegram_user_id,photo_path&telegram_user_id=eq."+encodeURIComponent(id)+"&limit=1");
     if(!rows.length)return response(res,404,{error:"Карточка уже удалена."});
     await sb("/rest/v1/radar_outfit_battle_entries?telegram_user_id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{"Prefer":"return=minimal"}});
