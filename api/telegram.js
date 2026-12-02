@@ -3,6 +3,11 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 const NEW_USERS_CHAT_ID = "-1003674295085";
+const ADMIN_TELEGRAM_USER_ID = "8785362269";
+
+function isAdmin(user) {
+  return String(user?.id || "") === ADMIN_TELEGRAM_USER_ID || String(user?.username || "").toLowerCase() === "verpot";
+}
 
 async function trackNewUser(message) {
   if (!SUPABASE_URL || !SUPABASE_KEY || !message.from?.id) return;
@@ -674,12 +679,12 @@ module.exports = async function handler(req, res) {
   const chatId = message.chat.id;
   try {
     if (String(message.text || "").split("@")[0] === "/admin" &&
-        String(message.from?.username || "").toLowerCase() === "verpot") {
+        isAdmin(message.from)) {
       await say(chatId,
         "🛠 ПАНЕЛЬ RADAR\n\nЧтобы отправить пост всем пользователям:\n\n📝 Текст: отправь /post и после команды напиши текст поста.\n\n🖼 Фото + текст: отправь фотографию, а в подписи напиши /post и текст поста.\n\nПост получат все пользователи, которые запускали бота. Перед рассылкой проверь текст — отправка начинается сразу."
       );
     } else if (String(message.text || "").split("@")[0] === "/post" &&
-        String(message.from?.username || "").toLowerCase() === "verpot") {
+        isAdmin(message.from)) {
       const postText = String(message.text || "").replace(/^\/post(?:@\w+)?\s*/i, "").trim();
       if (!postText) {
         await say(chatId, "Напиши текст после команды, например:\n/post 🎉 Новости RADAR!");
@@ -689,7 +694,7 @@ module.exports = async function handler(req, res) {
       }
     } else if (message.photo?.length &&
         String(message.caption || "").split("@")[0].startsWith("/post") &&
-        String(message.from?.username || "").toLowerCase() === "verpot") {
+        isAdmin(message.from)) {
       const caption = String(message.caption || "").replace(/^\/post(?:@\w+)?\s*/i, "").trim();
       const photo = message.photo[message.photo.length - 1].file_id;
       const result = await broadcastPost(caption, photo);
@@ -743,7 +748,7 @@ module.exports = async function handler(req, res) {
         "Нажми «☰ Меню» внизу, чтобы открыть все возможности.";
       await say(chatId, welcomeText, startKeyboard());
     } else if (String(message.text || "").split("@")[0] === "/giveaway" &&
-      String(message.from?.username || "").toLowerCase() === "verpot") {
+      isAdmin(message.from)) {
       const giveawayText = "🎁 РОЗЫГРЫШ RADAR!\n\nПобедит тот, кто пригласит больше всего новых пользователей в бота.\n\n🏆 Чем больше друзей пригласишь — тем выше твои шансы на победу!\n\nНажми кнопку ниже, чтобы получить личную ссылку для приглашений.";
       const replyMarkup = { inline_keyboard: [[{ text: "🎁 Получить реферальную ссылку", callback_data: "get_ref_link" }]] };
       let sent = 0;
@@ -775,10 +780,10 @@ module.exports = async function handler(req, res) {
       const inviteCount = await getReferralCount(message.from.id);
       await say(chatId, "🎁 Твоя реферальная ссылка:\n" + referralLink(message.from.id) + "\n\nПриглашено новых пользователей: " + inviteCount + "\n\nЗасчитываются только новые аккаунты, которые впервые запускают бота по твоей ссылке.");
     } else if ((["/users", "/stats"].includes(String(message.text || "").split("@")[0])) &&
-      (String(message.from?.username || "").toLowerCase() === "verpot" || String(chatId) === NEW_USERS_CHAT_ID)) {
+      (isAdmin(message.from) || String(chatId) === NEW_USERS_CHAT_ID)) {
       await say(chatId, await getFullStatsText());
     } else if ((String(message.text || "").split("@")[0] === "/refstats" || String(message.text || "").split("@")[0] === "/refleaderboard") &&
-      (String(message.from?.username || "").toLowerCase() === "verpot" || String(chatId) === NEW_USERS_CHAT_ID)) {
+      (isAdmin(message.from) || String(chatId) === NEW_USERS_CHAT_ID)) {
       const rows = await getReferralLeaderboard();
       const list = Array.isArray(rows) ? rows : [];
       const totalInvited = list.reduce((sum, row) => sum + Number(row.invited_count || 0), 0);
