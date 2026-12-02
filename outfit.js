@@ -83,7 +83,7 @@ async function compress(file){
 }
 $("photo").addEventListener("change",()=>{
  const file=$("photo").files?.[0];selectedFile=file||null;
- if(file){$("preview").src=URL.createObjectURL(file);$("preview").hidden=false;$("submitPhoto").disabled=!(contestOpen()&&!myEntry);$("submitStatus").textContent="Фото выбрано. Нажми «Отправить на конкурс»."}
+ if(file){$("preview").src=URL.createObjectURL(file);$("preview").hidden=false;$("submitPhoto").disabled=!(isPremium&&contestOpen()&&!myEntry);$("submitStatus").textContent="Фото выбрано. Нажми «Отправить на конкурс»."}
  else{$("preview").hidden=true;$("submitPhoto").disabled=true}
 });
 $("submitPhoto").onclick=async()=>{
