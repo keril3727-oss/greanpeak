@@ -743,7 +743,8 @@ module.exports = async function handler(req, res) {
       await trackNewUser(message);
       await Promise.allSettled([
         telegram("setMyDescription", { description: "RADAR — поиск одежды по фото, поиск Telegram-юзернеймов и оценка ников. Используй кнопки меню, чтобы начать." }),
-        telegram("setMyShortDescription", { short_description: "Поиск одежды, Telegram-юзернеймов и оценка ников. RADAR Premium — безлимит." })
+        telegram("setMyShortDescription", { short_description: "Поиск одежды, Telegram-юзернеймов и оценка ников. RADAR Premium — безлимит." }),
+        telegram("setChatMenuButton", { chat_id: chatId, menu_button: { type: "web_app", text: "Открыть RADAR", web_app: { url: OUTFIT_WEBAPP_URL } } })
       ]);
       const firstName = String(message.from?.first_name || "").trim();
       const welcomeText =
