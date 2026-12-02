@@ -84,7 +84,7 @@ async function main(req,res){
    }
    return response(res,200,{ok:true});
   }
-  if(action==="admin_list"||action==="admin_start"||action==="admin_finish"||action==="admin_score"){
+  if(action==="admin_list"||action==="admin_start"||action==="admin_finish"||action==="admin_score"||action==="admin_delete"){
    if(!isAdmin)return response(res,403,{error:"Доступ только для администратора."});
    if(action==="admin_list")return response(res,200,{contest:await config(),entries:await entries()});
    if(action==="admin_start"){
@@ -102,6 +102,19 @@ async function main(req,res){
     const score=Number(body.score);
     if(!/^\d{4,20}$/.test(id)||!Number.isFinite(score)||score<0||score>10)return response(res,400,{error:"Оценка должна быть от 0 до 10."});
     await sb("/rest/v1/radar_outfit_battle_entries?telegram_user_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({score:Math.round(score*10)/10,updated_at:new Date().toISOString()})});
+    return response(res,200,{ok:true});
+   }
+   if(action==="admin_delete"){
+    const id=String(body.telegram_user_id||"");
+    if(!/^\\d{4,20}$/.test(id))return response(res,400,{error:"Некорректный ID участника."});
+    const rows=await sb("/rest/v1/radar_outfit_battle_entries?select=telegram_user_id,photo_path&telegram_user_id=eq."+encodeURIComponent(id)+"&limit=1");
+    if(!rows.length)return response(res,404,{error:"Карточка уже удалена."});
+    await sb("/rest/v1/radar_outfit_battle_entries?telegram_user_id=eq."+encodeURIComponent(id),{method:"DELETE",headers:{"Prefer":"return=minimal"}});
+    const objectPath=String(rows[0].photo_path||"").split("/").map(encodeURIComponent).join("/");
+    if(objectPath){
+     const removed=await fetch(SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+objectPath,{method:"DELETE",headers:{"apikey":SERVICE_KEY,"Authorization":"Bearer "+SERVICE_KEY}});
+     if(!removed.ok&&removed.status!==404)return response(res,200,{ok:true,warning:"Карточка удалена, но файл фото не удалось очистить."});
+    }
     return response(res,200,{ok:true});
    }
   }
