@@ -302,7 +302,7 @@ async function sendPremiumInvoice(chatId, userId, planKey) {
   return telegram("sendInvoice", {
     chat_id: chatId,
     title: plan.title,
-    description: "Безлимитный доступ ко всем функциям RADAR на " + plan.days + " дн.",
+    description: plan.days === 0 ? "Безлимитный доступ ко всем функциям RADAR навсегда." : "Безлимитный доступ ко всем функциям RADAR на " + plan.days + " дн.",
     payload,
     provider_token: "",
     currency: "XTR",
