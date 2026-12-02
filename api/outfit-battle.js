@@ -42,7 +42,7 @@ async function config(){
 }
 async function entries(){
  const rows=await sb("/rest/v1/radar_outfit_battle_entries?select=telegram_user_id,username,first_name,photo_path,score,score_note,created_at&order=score.desc.nullslast,created_at.asc&limit=200");
- return (rows||[]).map(x=>Object.assign({},x,{photo_url:SUPABASE_URL+"/storage/v1/object/public/"+BUCKET+"/"+x.photo_path.split("/").map(encodeURIComponent).join("/")}));
+ return (rows||[]).map(x=>Object.assign({},x,{first_name:x.username?"Участник":x.first_name,photo_url:SUPABASE_URL+"/storage/v1/object/public/"+BUCKET+"/"+x.photo_path.split("/").map(encodeURIComponent).join("/")}));
 }
 function admin(user){return String(user.id)===ADMIN_ID}
 async function main(req,res){
