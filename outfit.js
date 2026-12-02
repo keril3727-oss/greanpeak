@@ -38,7 +38,7 @@ function drawAdmin(rows){
  el.innerHTML=rows.map(x=>{
  const name=x.username?"@"+x.username:(x.first_name||"Участник");
  const val=x.score===null||x.score===undefined?"":Number(x.score).toFixed(1);
- return '<article class="admin-entry"><img src="'+esc(x.photo_url)+'" alt=""><div><strong>'+esc(name)+'</strong><small>ID: '+esc(x.telegram_user_id)+' · '+new Date(x.created_at).toLocaleString("ru-RU")+'</small><div class="score-row"><input type="number" min="0" max="10" step="0.1" value="'+val+'" placeholder="0–10" data-score="'+esc(x.telegram_user_id)+'"><button data-save-score="'+esc(x.telegram_user_id)+'">Сохранить оценку</button></div></div></article>';
+ return '<article class="admin-entry"><img src="'+esc(x.photo_url)+'" alt=""><div><strong>'+esc(name)+'</strong><small>ID: '+esc(x.telegram_user_id)+' · '+new Date(x.created_at).toLocaleString("ru-RU")+'</small><div class="score-row"><input type="number" min="0" max="10" step="0.1" value="'+val+'" placeholder="0–10" data-score="'+esc(x.telegram_user_id)+'"><button data-save-score="'+esc(x.telegram_user_id)+'">Сохранить оценку</button></div><button class="delete-entry" data-delete-entry="'+esc(x.telegram_user_id)+'">Удалить карточку</button></div></article>';
  }).join("");
 }
 async function load(){
@@ -101,6 +101,15 @@ $("finishContest").onclick=async()=>{
  try{await api("admin_finish");await load()}catch(e){$("adminContestStatus").textContent=e.message}
 };
 $("adminEntries").addEventListener("click",async e=>{
+ const del=e.target.closest("[data-delete-entry]");
+ if(del){
+  const id=del.dataset.deleteEntry;
+  if(!confirm("Удалить карточку этого участника из конкурса? Фото тоже будет удалено."))return;
+  del.disabled=true;
+  try{await api("admin_delete",{telegram_user_id:id});$("adminContestStatus").textContent="Карточка удалена.";await load()}
+  catch(err){$("adminContestStatus").textContent=err.message;del.disabled=false}
+  return;
+ }
  const b=e.target.closest("[data-save-score]");if(!b)return;
  const id=b.dataset.saveScore,input=document.querySelector('[data-score="'+id+'"]'),score=Number(input.value);
  if(input.value.trim()===""||!Number.isFinite(score)||score<0||score>10){$("adminContestStatus").textContent="Укажи оценку от 0 до 10.";return}
