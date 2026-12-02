@@ -4,6 +4,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 const NEW_USERS_CHAT_ID = "-1003674295085";
 const ADMIN_TELEGRAM_USER_ID = "8785362269";
+const OUTFIT_WEBAPP_URL = "https://profit-radar-finances-git-radar-bot-mvp-kerilasolo.vercel.app/outfit.html";
 
 function isAdmin(user) {
   return String(user?.id || "") === ADMIN_TELEGRAM_USER_ID || String(user?.username || "").toLowerCase() === "verpot";
@@ -127,7 +128,7 @@ async function say(chatId, text, replyMarkup) {
 }
 
 function keyboard() {
-  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "⭐ Оценить ник" }], [{ text: "💎 RADAR Premium" }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
+  return { keyboard: [[{ text: "🔎 Найти по фото" }], [{ text: "🔤 Поиск юзернеймов" }], [{ text: "⭐ Оценить ник" }], [{ text: "💎 RADAR Premium" }], [{ text: "🏆 OUTFIT BATTLE", web_app: { url: OUTFIT_WEBAPP_URL } }], [{ text: "ℹ️ Помощь" }]], resize_keyboard: true };
 }
 
 function startKeyboard() {
@@ -678,10 +679,13 @@ module.exports = async function handler(req, res) {
   if (!message?.chat?.id) return res.status(200).json({ ok: true });
   const chatId = message.chat.id;
   try {
-    if (String(message.text || "").split("@")[0] === "/admin" &&
+    if (String(message.text || "").split("@")[0] === "/outfit" || message.text === "🏆 OUTFIT BATTLE") {
+      await say(chatId, "🏆 RADAR OUTFIT BATTLE\n\nЗагрузи фото своего образа, следи за рейтингом и поборись за приз 1 000 ⭐.", { inline_keyboard: [[{ text: "Открыть мини-приложение", web_app: { url: OUTFIT_WEBAPP_URL } }]] });
+    } else if (String(message.text || "").split("@")[0] === "/admin" &&
         isAdmin(message.from)) {
       await say(chatId,
-        "🛠 ПАНЕЛЬ RADAR\n\nЧтобы отправить пост всем пользователям:\n\n📝 Текст: отправь /post и после команды напиши текст поста.\n\n🖼 Фото + текст: отправь фотографию, а в подписи напиши /post и текст поста.\n\nПост получат все пользователи, которые запускали бота. Перед рассылкой проверь текст — отправка начинается сразу."
+        "🛠 ПАНЕЛЬ RADAR\n\nЧтобы отправить пост всем пользователям:\n\n📝 Текст: отправь /post и после команды напиши текст поста.\n\n🖼 Фото + текст: отправь фотографию, а в подписи напиши /post и текст поста.\n\nПост получат все пользователи, которые запускали бота. Перед рассылкой проверь текст — отправка начинается сразу.\n\n🏆 OUTFIT BATTLE: рейтинг, заявки и оценки доступны в мини-приложении.",
+        { inline_keyboard: [[{ text: "Открыть OUTFIT BATTLE / админ", web_app: { url: OUTFIT_WEBAPP_URL } }]] }
       );
     } else if (/^\/post(?:@\w+)?(?:\s|$)/i.test(String(message.text || "")) &&
         isAdmin(message.from)) {
