@@ -36,6 +36,10 @@ async function ensureBucket(){
  const t=await r.text();if(/already exists|duplicate/i.test(t))return;
  throw new Error("Не удалось подготовить хранилище фото.");
 }
+async function premiumStatus(userId){
+ const rows=await sb("/rest/v1/rpc/radar_is_premium",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_telegram_user_id:Number(userId)})});
+ return !!rows?.active;
+}
 async function config(){
  const rows=await sb("/rest/v1/radar_outfit_battle_config?select=*&id=eq.true&limit=1");
  return rows?.[0]||{status:"draft",prize_stars:1000,starts_at:null,ends_at:null};
@@ -52,6 +56,7 @@ async function main(req,res){
   const body=req.body||{};
   const user=verifyInitData(body.initData);
   const isAdmin=admin(user);
+  const isPremium=isAdmin?true:await premiumStatus(user.id);
   const action=String(body.action||"");
   if(action==="init"){
    const c=await config();
@@ -61,9 +66,10 @@ async function main(req,res){
    }
    const all=await entries();
    const own=all.find(x=>String(x.telegram_user_id)===String(user.id))||null;
-   return response(res,200,{contest:c,is_admin:isAdmin,my_entry:own?{score:own.score,created_at:own.created_at}:null,leaderboard:all.map(({telegram_user_id,username,score_note,...x})=>x),admin_entries:isAdmin?all:undefined});
+   return response(res,200,{contest:c,is_admin:isAdmin,is_premium:isPremium,my_entry:own?{score:own.score,created_at:own.created_at}:null,leaderboard:all.map(({telegram_user_id,username,score_note,...x})=>x),admin_entries:isAdmin?all:undefined});
   }
   if(action==="submit"){
+   if(!isPremium)return response(res,403,{error:"Участвовать в RADAR OUTFIT BATTLE могут только пользователи с активным RADAR Premium. Открой @P_radar_bot и выбери 💎 RADAR Premium."});
    const c=await config();
    if(c.status!=="active"||!c.ends_at||Date.now()>new Date(c.ends_at).getTime())return response(res,409,{error:"Приём заявок сейчас закрыт."});
    const existing=await sb("/rest/v1/radar_outfit_battle_entries?select=telegram_user_id&telegram_user_id=eq."+encodeURIComponent(user.id)+"&limit=1");
