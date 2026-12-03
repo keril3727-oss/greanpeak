@@ -270,11 +270,11 @@ async function sendStarsInvoice(chatId, userId) {
 }
 
 const RADAR_PREMIUM_PLANS = {
-  "0": { days: 0, stars: 2000, title: "RADAR Premium — навсегда" },
-  "1": { days: 1, stars: 19, title: "RADAR Premium — 1 день" },
-  "7": { days: 7, stars: 77, title: "RADAR Premium — 7 дней" },
-  "14": { days: 14, stars: 138, title: "RADAR Premium — 14 дней" },
-  "30": { days: 30, stars: 383, title: "RADAR Premium — 30 дней" }
+  "0": { days: 0, stars: 400, title: "RADAR Premium — навсегда" },
+  "1": { days: 1, stars: 4, title: "RADAR Premium — 1 день" },
+  "7": { days: 7, stars: 15, title: "RADAR Premium — 7 дней" },
+  "14": { days: 14, stars: 28, title: "RADAR Premium — 14 дней" },
+  "30": { days: 30, stars: 77, title: "RADAR Premium — 30 дней" }
 };
 
 async function sendPremiumMenu(chatId, userId, notice = "") {
@@ -285,13 +285,13 @@ async function sendPremiumMenu(chatId, userId, notice = "") {
   const expiry = status?.expires_at ? new Date(status.expires_at).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Moscow" }) : "";
   const text = (status?.active
     ? "💎 RADAR PREMIUM АКТИВЕН\n" + (status?.is_lifetime ? "Действует: навсегда" : "Действует до: " + expiry) + "\n\nПродлить подписку можно ниже."
-    : "💎 RADAR PREMIUM\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nВыбери срок подписки:");
+    : "🔥 АКЦИЯ −80% НА ВСЕ ПОДПИСКИ\n\nБезлимитный доступ ко всем поискам RADAR:\n👕 Одежда по фото\n🔎 Поиск юзернеймов\n⭐ Оценка ников\n\nАкция действует до отмены. Выбери тариф:");
   await say(chatId, (notice ? notice + "\n\n" : "") + text, { inline_keyboard: [
-    [{ text: "Навсегда — 2 000 ⭐", callback_data: "premium_buy:0" }],
-    [{ text: "1 день — 19 ⭐", callback_data: "premium_buy:1" }],
-    [{ text: "7 дней — 77 ⭐", callback_data: "premium_buy:7" }],
-    [{ text: "14 дней — 138 ⭐", callback_data: "premium_buy:14" }],
-    [{ text: "30 дней — 383 ⭐", callback_data: "premium_buy:30" }]
+    [{ text: "Навсегда — 400 ⭐ (2 000 ⭐)", callback_data: "premium_buy:0" }],
+    [{ text: "1 день — 4 ⭐ (19 ⭐)", callback_data: "premium_buy:1" }],
+    [{ text: "7 дней — 15 ⭐ (77 ⭐)", callback_data: "premium_buy:7" }],
+    [{ text: "14 дней — 28 ⭐ (138 ⭐)", callback_data: "premium_buy:14" }],
+    [{ text: "30 дней — 77 ⭐ (383 ⭐)", callback_data: "premium_buy:30" }]
   ] });
 }
 
